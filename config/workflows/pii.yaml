@@ -1,0 +1,68 @@
+# PII 脱敏工作流定义
+
+workflow:
+  name: "pii"
+  description: "敏感信息检测与脱敏完整流程"
+  state_type: "DeIdentificationState"
+  
+  # 节点定义
+  nodes:
+    - id: "input"
+      type: "entry"
+      handler: "input_node"
+      description: "初始化状态"
+    
+    - id: "detect"
+      type: "agent"
+      agent_id: "detector"
+      handler: "detect_node"
+      description: "检测敏感信息"
+      on_error: "audit"  # 错误时跳转到审计
+    
+    - id: "policy"
+      type: "process"
+      handler: "policy_node"
+      description: "匹配脱敏策略"
+    
+    - id: "transform"
+      type: "agent"
+      agent_id: "transformer"
+      handler: "transform_node"
+      description: "执行脱敏"
+      on_error: "audit"
+    
+    - id: "audit"
+      type: "process"
+      handler: "audit_node"
+      description: "记录审计日志"
+    
+    - id: "output"
+      type: "exit"
+      handler: "output_node"
+      description: "输出结果"
+  
+  # 边定义（流程连接）
+  edges:
+    - from: "input"
+      to: "detect"
+      condition: null
+    
+    - from: "detect"
+      to: "policy"
+      condition: null
+    
+    - from: "policy"
+      to: "transform"
+      condition: "has_entities"  # 有条件：有实体时才脱敏
+    
+    - from: "policy"
+      to: "audit"
+      condition: "no_entities"   # 无实体时直接审计
+    
+    - from: "transform"
+      to: "audit"
+      condition: null
+    
+    - from: "audit"
+      to: "output"
+      condition: null

@@ -1,0 +1,92 @@
+# DataVague 默认配置
+
+# Agent 配置
+agents:
+
+  # 默认 Agent ID
+  default_agent_id: "detector"
+  
+  # Agent 列表
+  # 独立的 agent 配置请放在 config/agents/*.yaml 中
+  # 如果该目录为空，将自动使用内置 fallback（detector + transformer）
+  list: []
+
+# 服务配置
+server:
+  host: "0.0.0.0"
+  port: 8003
+  workers: 1
+
+# 模型仓库配置
+models:
+  list:
+    - name: "Qwen3.5-0.8B"
+      provider: "local"
+      path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
+      device: "cpu"
+      max_length: 2048
+      description: "轻量级模型，适合快速响应"
+
+    - name: "Qwen3-API"
+      provider: "api"
+      api_base_url: "https://api-inference.modelscope.cn/v1"
+      api_key: "ms-715d2e7e-5275-414a-877a-023d4abc0b74"
+      api_model_id: "Qwen/Qwen3-8B"
+      description: "魔搭社区在线模型"
+
+  preload:
+    enabled: true
+    models:
+      - "Qwen3-API"
+
+  default: "Qwen3-API"
+
+# 会话配置
+session:
+  max_sessions: 100
+  timeout: 3600
+  context_window: 10
+
+# 生成配置
+generation:
+  max_new_tokens: 1024
+  temperature: 0.7
+  top_p: 0.9
+  do_sample: true
+
+# 日志配置
+log:
+  level: "INFO"
+
+# 业务流程配置
+workflow:
+  default_flow:
+    - node: "input"
+    - node: "detect"
+      agent: "detector"
+    - node: "policy"
+    - node: "transform"
+      agent: "transformer"
+      condition: "entities_found"
+    - node: "audit"
+    - node: "output"
+
+# 状态持久化配置
+checkpoint:
+  enabled: true
+  storage_type: "json"  # json | sqlite | redis
+  
+  json:
+    base_dir: "./checkpoints"
+    max_history_per_session: 10  # 保留最近10个检查点
+    auto_cleanup: true
+    cleanup_after_days: 7
+  
+  # 可选：SQLite 配置
+  sqlite:
+    db_path: "./checkpoints.db"
+  
+  # 性能优化
+  performance:
+    async_write: true      # 异步写入
+    write_interval: 5      # 批量写入间隔（秒）

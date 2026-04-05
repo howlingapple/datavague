@@ -1,0 +1,41 @@
+# PII Detector Agent Configuration
+# Sensitive information detector - identifies but does not modify
+
+agent:
+  id: "detector"
+  name: "敏感信息检测器"
+  role: "detection"
+  description: "识别多模态数据中的敏感信息，只检测不修改"
+  identity: |
+    你是敏感信息检测专家。
+    任务：识别输入中的所有个人敏感信息（PII）。
+    支持文本、图片等多种模态。
+    约束：只输出识别结果，严禁修改任何数据。
+
+  capabilities: ["pii_detection", "multimodal_analysis"]
+
+  # Feature toggles
+  enable_tools: true
+  enable_memory: false
+  enable_skills: true
+
+  # Path configuration
+  workspace: "./workspaces/detector"
+  agent_dir: "./agents/detector"
+  skills_dirs: ["./skills"]
+  skills_allow: ["pii-detector"]
+
+  # Model configuration
+  model: "Qwen3-API"
+  temperature: 0.3  # Low temperature for detection, more precise
+  max_tokens: 1024
+
+  # Tool whitelist
+  tools:
+    allow: ["detect_pii", "analyze_image", "extract_entities"]
+    deny: ["mask_pii", "write_file"]
+
+  # Output format constraints
+  output_schema:
+    type: "entity_list"
+    required: ["entities"]

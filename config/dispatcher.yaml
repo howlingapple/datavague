@@ -1,0 +1,36 @@
+# Dispatcher 调度层配置
+
+dispatcher:
+  # 默认工作流
+  default_workflow: "pii"
+  
+  # Handler 映射（配置名称 → Python 函数路径）
+  handlers:
+    input_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.input_node"
+    detect_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.detect_node"
+    policy_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.policy_node"
+    transform_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.transform_node"
+    audit_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.audit_node"
+    output_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.output_node"
+  
+  # 条件函数映射
+  conditions:
+    has_entities: "agent_dispatcher.pii_pipeline:has_entities_condition"
+    no_entities: "agent_dispatcher.pii_pipeline:no_entities_condition"
+  
+  # 工作流列表
+  workflows:
+    - name: "pii"
+      file: "pii.yaml"
+      enabled: true
+    
+    - name: "quick_detect"
+      file: "quick_detect.yaml"
+      enabled: false
+  
+  # 运行时设置
+  settings:
+    max_concurrent: 100
+    checkpoint_interval: 10
+    status_query_enabled: true
+    stream_mode: "updates"  # values | updates | messages | custom | debug
