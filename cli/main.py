@@ -48,8 +48,16 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mode",
         choices=["runtime", "bridge"],
-        default="runtime",
+        default="bridge",
+        dest="global_mode",
         help="运行模式: runtime(直连) 或 bridge(完整链路)"
+    )
+    
+    parser.add_argument(
+        "--workflow", "-w",
+        default=None,
+        dest="global_workflow",
+        help="工作流名称（指定后走完整业务流程）"
     )
     
     parser.add_argument(
@@ -86,10 +94,6 @@ def create_parser() -> argparse.ArgumentParser:
         help="单次执行查询"
     )
     run_parser.add_argument(
-        "query",
-        help="查询内容"
-    )
-    run_parser.add_argument(
         "--agent",
         default=None,
         help="Agent ID (默认从配置获取)"
@@ -102,6 +106,10 @@ def create_parser() -> argparse.ArgumentParser:
         "--stream",
         action="store_true",
         help="流式输出"
+    )
+    run_parser.add_argument(
+        "query",
+        help="查询内容"
     )
     
     # skill 命令
@@ -147,6 +155,29 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _get_effective_mode(parsed) -> str:
+    """
+    获取有效的运行模式
+    
+    优先级：全局 mode > 默认值 runtime
+    """
+    return getattr(parsed, 'global_mode', None) or "runtime"
+
+
+def _get_effective_workflow(parsed) -> Optional[str]:
+    """
+    获取有效的工作流名称
+    
+    优先级：子命令 workflow > 全局 workflow
+    """
+    # 子命令的 workflow（如果子命令定义了 --workflow）
+    subcommand_workflow = getattr(parsed, 'workflow', None)
+    # 全局的 workflow
+    global_workflow = getattr(parsed, 'global_workflow', None)
+    
+    return subcommand_workflow or global_workflow
+
+
 async def main(args: Optional[List[str]] = None):
     """
     主入口
@@ -165,11 +196,15 @@ async def main(args: Optional[List[str]] = None):
     # 如果没有命令，默认启动 chat
     command = parsed.command or "chat"
     
+    # 获取有效的 mode 和 workflow（支持全局和子命令的优先级合并）
+    effective_mode = _get_effective_mode(parsed)
+    effective_workflow = _get_effective_workflow(parsed)
+    
     try:
         if command == "chat":
             cmd = ChatCommand(console)
             await cmd.run(
-                mode=parsed.mode,
+                mode=effective_mode,
                 agent_id=getattr(parsed, 'agent', 'cli-agent'),
                 session_id=getattr(parsed, 'session', None),
                 config_path=parsed.config
@@ -179,11 +214,12 @@ async def main(args: Optional[List[str]] = None):
             cmd = RunCommand(console)
             await cmd.run(
                 query=parsed.query,
-                mode=parsed.mode,
+                mode=effective_mode,
                 agent_id=parsed.agent,
                 session_id=parsed.session,
                 config_path=parsed.config,
-                stream=parsed.stream
+                stream=parsed.stream,
+                workflow=effective_workflow
             )
             
         elif command == "skill":

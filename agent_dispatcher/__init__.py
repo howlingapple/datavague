@@ -18,12 +18,14 @@ from .channels import MessageChannel, ChannelRouter, DeliveryPlan
 from .graph_handlers import (
     GraphAgentHandlers,
     AgentGraphOrchestrator,
-    AgentGraphState,
     AgentRequest,
     AgentIdentity,
     ErrorCodes,
     error_shape
 )
+
+# WorkflowState 从 workflow_engine 导入
+from .workflow_engine import WorkflowState
 
 # 兼容旧版导入
 AgentHandlers = GraphAgentHandlers
@@ -39,8 +41,8 @@ from .pii_pipeline import (
     DeIdentificationState,
     PIIPipelineNodes,
     AgentRuntimeManager,
-    has_entities_condition,
-    no_entities_condition,
+    route_after_validate_detect,
+    route_after_validate_transform,
 )
 
 # 工作流构建器
@@ -72,7 +74,7 @@ __all__ = [
     "GraphAgentHandlers",
     "AgentHandlers",  # 兼容旧版
     "AgentGraphOrchestrator",
-    "AgentGraphState",
+    "WorkflowState",  # 替代 AgentGraphState
     "AgentRequest",
     "AgentIdentity",
     "ErrorCodes",
@@ -88,8 +90,8 @@ __all__ = [
     "DeIdentificationState",
     "PIIPipelineNodes",
     "AgentRuntimeManager",
-    "has_entities_condition",
-    "no_entities_condition",
+    "route_after_validate_detect",
+    "route_after_validate_transform",
     
     # 工作流构建器
     "WorkflowBuilder",

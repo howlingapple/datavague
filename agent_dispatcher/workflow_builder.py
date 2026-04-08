@@ -43,6 +43,8 @@ class WorkflowConfig:
     name: str
     description: str
     state_type: str
+    entry_node: Optional[str] = None
+    exit_node: Optional[str] = None
     nodes: List[NodeConfig] = field(default_factory=list)
     edges: List[EdgeConfig] = field(default_factory=list)
 
@@ -108,16 +110,16 @@ class WorkflowBuilder:
         # 从 pii_pipeline 导入
         from .pii_pipeline import (
             PIIPipelineNodes,
-            has_entities_condition,
-            no_entities_condition,
+            route_after_validate_detect,
+            route_after_validate_transform,
         )
         
         # 创建节点实例
         # 注意：这里需要 AgentRuntimeManager，在 build 时传入
         self._pipeline_nodes_class = PIIPipelineNodes
         self._default_conditions = {
-            "has_entities": has_entities_condition,
-            "no_entities": no_entities_condition,
+            "route_after_validate_detect": route_after_validate_detect,
+            "route_after_validate_transform": route_after_validate_transform,
         }
     
     def load_workflow_config(self, workflow_name: str) -> Optional[WorkflowConfig]:
@@ -181,6 +183,8 @@ class WorkflowBuilder:
             name=data["name"],
             description=data.get("description", ""),
             state_type=data["state_type"],
+            entry_node=data.get("entry_node"),
+            exit_node=data.get("exit_node"),
             nodes=nodes,
             edges=edges,
         )
@@ -250,26 +254,39 @@ class WorkflowBuilder:
             if node_config.type == "entry":
                 entry_point = node_config.id
         
-        # 添加边
+        # 收集条件边并按 from_ 聚合（LangGraph 中一个节点只能有一组条件边）
+        conditional_edges = {}
         for edge_config in workflow_config.edges:
             if edge_config.condition:
-                # 条件边
-                condition = self.handler_registry.get_condition(edge_config.condition)
-                if condition:
-                    workflow.add_conditional_edges(
-                        edge_config.from_,
-                        condition,
-                        {"transform": edge_config.to, "audit": "audit"} if edge_config.condition == "has_entities" else {True: edge_config.to, False: "audit"}
-                    )
-                else:
-                    workflow.add_edge(edge_config.from_, edge_config.to)
-            else:
-                # 普通边
-                workflow.add_edge(edge_config.from_, edge_config.to)
+                conditional_edges.setdefault(edge_config.from_, []).append(edge_config)
         
-        # 设置入口点
-        if entry_point:
+        # 添加普通边（非条件边）
+        normal_edges = [e for e in workflow_config.edges if not e.condition]
+        for edge_config in normal_edges:
+            workflow.add_edge(edge_config.from_, edge_config.to)
+        
+        # 添加条件边
+        for from_node, edges in conditional_edges.items():
+            # 同一组条件边应使用同一个 condition 函数
+            condition_name = edges[0].condition
+            condition = self.handler_registry.get_condition(condition_name)
+            if condition:
+                # mapping: 条件函数返回值 -> 目标节点名
+                mapping = {edge.to: edge.to for edge in edges}
+                workflow.add_conditional_edges(from_node, condition, mapping)
+            else:
+                # fallback：直接连到第一个目标
+                workflow.add_edge(from_node, edges[0].to)
+        
+        # 设置入口点（配置优先）
+        if workflow_config.entry_node:
+            workflow.set_entry_point(workflow_config.entry_node)
+        elif entry_point:
             workflow.set_entry_point(entry_point)
+        
+        # 自动添加 exit 节点到 END 的边
+        if workflow_config.exit_node:
+            workflow.add_edge(workflow_config.exit_node, END)
         
         # 编译
         if checkpointer:

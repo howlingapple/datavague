@@ -8,15 +8,16 @@ dispatcher:
   handlers:
     input_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.input_node"
     detect_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.detect_node"
-    policy_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.policy_node"
+    validate_detect_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.validate_detect_node"
     transform_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.transform_node"
+    validate_transform_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.validate_transform_node"
     audit_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.audit_node"
     output_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.output_node"
   
   # 条件函数映射
   conditions:
-    has_entities: "agent_dispatcher.pii_pipeline:has_entities_condition"
-    no_entities: "agent_dispatcher.pii_pipeline:no_entities_condition"
+    route_after_validate_detect: "agent_dispatcher.pii_pipeline:route_after_validate_detect"
+    route_after_validate_transform: "agent_dispatcher.pii_pipeline:route_after_validate_transform"
   
   # 工作流列表
   workflows:

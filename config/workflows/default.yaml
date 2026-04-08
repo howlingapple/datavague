@@ -1,0 +1,84 @@
+# 默认工作流配置
+# 纯配置驱动，替代原有的硬编码工作流
+
+workflow:
+  name: "default"
+  description: "默认 Agent 处理工作流"
+  state_type: "WorkflowState"
+  entry_node: "validate"
+  exit_node: "finalize"
+  
+  # 节点定义
+  nodes:
+    - id: "validate"
+      type: "process"
+      handler: "validate_request"
+      description: "验证请求"
+    
+    - id: "idempotency"
+      type: "process"
+      handler: "check_idempotency"
+      description: "幂等性检查"
+    
+    - id: "resolve_session"
+      type: "process"
+      handler: "resolve_session"
+      description: "解析会话"
+    
+    - id: "handle_reset"
+      type: "process"
+      handler: "handle_reset_command"
+      description: "处理重置命令"
+    
+    - id: "detect_agent"
+      type: "process"
+      handler: "detect_agent"
+      description: "检测 Agent 类型"
+    
+    - id: "execute"
+      type: "process"
+      handler: "execute_agent"
+      description: "执行 Agent"
+    
+    - id: "retry"
+      type: "process"
+      handler: "handle_retry"
+      description: "处理重试"
+    
+    - id: "finalize"
+      type: "exit"
+      handler: "finalize"
+      description: "完成处理"
+  
+  # 边定义（流程连接）
+  edges:
+    - from: "validate"
+      to: "idempotency"
+    
+    - from: "idempotency"
+      to: "resolve_session"
+    
+    - from: "resolve_session"
+      to: "handle_reset"
+    
+    - from: "handle_reset"
+      to: "detect_agent"
+    
+    - from: "detect_agent"
+      to: "execute"
+    
+    - from: "execute"
+      to: "finalize"
+      condition: "completed"
+    
+    - from: "execute"
+      to: "retry"
+      condition: "should_retry"
+    
+    - from: "retry"
+      to: "execute"
+      condition: "can_retry"
+    
+    - from: "retry"
+      to: "finalize"
+      condition: "max_retries_exceeded"

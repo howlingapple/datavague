@@ -1,11 +1,13 @@
 # PII 脱敏工作流定义
+# 配置驱动格式，完全去硬编码
 
 workflow:
   name: "pii"
   description: "敏感信息检测与脱敏完整流程"
   state_type: "DeIdentificationState"
+  entry_node: "input"
+  exit_node: "output"
   
-  # 节点定义
   nodes:
     - id: "input"
       type: "entry"
@@ -14,22 +16,25 @@ workflow:
     
     - id: "detect"
       type: "agent"
-      agent_id: "detector"
       handler: "detect_node"
       description: "检测敏感信息"
-      on_error: "audit"  # 错误时跳转到审计
+      on_error: "audit"
     
-    - id: "policy"
+    - id: "validate_detect"
       type: "process"
-      handler: "policy_node"
-      description: "匹配脱敏策略"
+      handler: "validate_detect_node"
+      description: "校验检测结果"
     
     - id: "transform"
       type: "agent"
-      agent_id: "transformer"
       handler: "transform_node"
       description: "执行脱敏"
       on_error: "audit"
+    
+    - id: "validate_transform"
+      type: "process"
+      handler: "validate_transform_node"
+      description: "校验脱敏结果"
     
     - id: "audit"
       type: "process"
@@ -41,28 +46,31 @@ workflow:
       handler: "output_node"
       description: "输出结果"
   
-  # 边定义（流程连接）
   edges:
     - from: "input"
       to: "detect"
-      condition: null
     
     - from: "detect"
-      to: "policy"
-      condition: null
+      to: "validate_detect"
     
-    - from: "policy"
+    - from: "validate_detect"
       to: "transform"
-      condition: "has_entities"  # 有条件：有实体时才脱敏
+      condition: "route_after_validate_detect"
     
-    - from: "policy"
+    - from: "validate_detect"
       to: "audit"
-      condition: "no_entities"   # 无实体时直接审计
+      condition: "route_after_validate_detect"
     
     - from: "transform"
+      to: "validate_transform"
+    
+    - from: "validate_transform"
       to: "audit"
-      condition: null
+      condition: "route_after_validate_transform"
+    
+    - from: "validate_transform"
+      to: "transform"
+      condition: "route_after_validate_transform"
     
     - from: "audit"
       to: "output"
-      condition: null

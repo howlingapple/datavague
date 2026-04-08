@@ -6,6 +6,8 @@ PII 脱敏业务流程（LangGraph）
 """
 
 import sys
+import json
+import re
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Literal, TypedDict
 from dataclasses import dataclass, field
@@ -49,12 +51,13 @@ class DeIdentificationState(TypedDict):
     entity_list: List[EntityInfo]
     detection_metadata: Dict[str, Any]
     
-    # 策略层
+    # 策略层（已弃用，保留以兼容旧检查点）
     policy_status: Literal["pending", "completed", "skipped"]
     masking_plan: List[MaskingPlanItem]
     
     # 转换层
     transformation_status: Literal["pending", "processing", "completed", "skipped"]
+    transformation_metadata: Dict[str, Any]
     output_message: Optional[str]
     
     # 审计
@@ -148,34 +151,39 @@ class PIIPipelineNodes:
         state["detection_status"] = "processing"
         
         try:
-            # 调用 detector
-            result = await self.detector.run(
-                f"检测以下文本中的敏感信息，只返回实体列表，不要修改文本:\n\n{state['input_message']}"
-            )
+            # 直接传入原始消息，让 detector 基于自身 identity + pii-detector skill 工作
+            result = await self.detector.run(state["input_message"])
             
-            # 解析结果（简化版，实际需要解析结构化输出）
-            # 这里假设 agent 返回 JSON 格式的实体列表
-            import json
-            try:
-                content = result.content
-                # 尝试解析 JSON
-                if "entities" in content:
-                    # 提取 JSON 部分
-                    start = content.find("{")
-                    end = content.rfind("}") + 1
-                    if start >= 0 and end > start:
-                        parsed = json.loads(content[start:end])
-                        state["entity_list"] = parsed.get("entities", [])
-                else:
-                    # 简单文本解析（示例）
-                    state["entity_list"] = self._simple_parse_entities(content)
-            except:
-                state["entity_list"] = []
+            # 解析 pii-detector 的输出：匹配 {"markers": [...]} 格式
+            content = result.content
+            entity_list = []
             
+            json_match = re.search(r'\{.*\}', content, re.DOTALL)
+            if json_match:
+                try:
+                    parsed = json.loads(json_match.group())
+                    markers = parsed.get("markers", [])
+                    for m in markers:
+                        pos = m.get("position", [0, 0])
+                        entity_list.append({
+                            "type": m.get("type", "unknown"),
+                            "value": m.get("value", ""),
+                            "position": {"start": pos[0], "end": pos[1]},
+                            "confidence": m.get("confidence", 0.0),
+                            "modality": "text",
+                        })
+                except json.JSONDecodeError:
+                    pass
+            
+            # fallback：正则兜底
+            if not entity_list:
+                entity_list = self._simple_parse_entities(content)
+            
+            state["entity_list"] = entity_list
             state["detection_status"] = "completed"
             state["detection_metadata"] = {
                 "raw_output": result.content,
-                "entity_count": len(state["entity_list"]),
+                "entity_count": len(entity_list),
             }
             
         except Exception as e:
@@ -188,7 +196,6 @@ class PIIPipelineNodes:
         """简单解析实体（示例实现）"""
         entities = []
         # 这里可以实现简单的正则提取作为 fallback
-        import re
         
         # 手机号
         for match in re.finditer(r"1[3-9]\d{9}", text):
@@ -202,42 +209,19 @@ class PIIPipelineNodes:
         
         return entities
     
-    async def policy_node(self, state: DeIdentificationState) -> DeIdentificationState:
-        """策略节点 - 为每个实体匹配脱敏策略"""
-        if not state["entity_list"]:
-            state["policy_status"] = "skipped"
-            return state
+    async def validate_detect_node(self, state: DeIdentificationState) -> DeIdentificationState:
+        """校验检测节点 - 验证 detector 输出是否有效"""
+        entities = state.get("entity_list", [])
+        is_valid = False
+        if entities and len(entities) > 0:
+            is_valid = all(
+                isinstance(e, dict) and "type" in e and "value" in e and "position" in e
+                for e in entities
+            )
         
-        # 获取 transformer 的配置
-        transformer_entry = self.config.agents.get_agent("transformer")
-        if not transformer_entry:
-            # 使用默认策略
-            policies = {}
-        else:
-            policies = {p.entity_type: p for p in transformer_entry.masking_policies}
-        
-        # 为每个实体匹配策略
-        masking_plan = []
-        for entity in state["entity_list"]:
-            entity_type = entity.get("type", "default")
-            policy = policies.get(entity_type, policies.get("default"))
-            
-            if policy:
-                masking_plan.append({
-                    "entity": entity,
-                    "strategy": policy.default_strategy,
-                    "config": policy.config,
-                })
-            else:
-                # 默认策略
-                masking_plan.append({
-                    "entity": entity,
-                    "strategy": "replacement",
-                    "config": {"template": f"[{entity_type}]"},
-                })
-        
-        state["masking_plan"] = masking_plan
-        state["policy_status"] = "completed"
+        meta = state.get("detection_metadata", {})
+        meta["valid"] = is_valid
+        state["detection_metadata"] = meta
         return state
     
     async def transform_node(self, state: DeIdentificationState) -> DeIdentificationState:
@@ -246,7 +230,7 @@ class PIIPipelineNodes:
             state["error"] = "Transformer agent not found"
             return state
         
-        if not state["masking_plan"]:
+        if not state["entity_list"]:
             state["transformation_status"] = "skipped"
             state["output_message"] = state["input_message"]
             return state
@@ -254,24 +238,38 @@ class PIIPipelineNodes:
         state["transformation_status"] = "processing"
         
         try:
-            # 构造提示词
-            plan_desc = self._format_masking_plan(state["masking_plan"])
-            prompt = f"""对以下文本进行脱敏处理。
-
-原始文本：
-{state['input_message']}
-
-脱敏计划：
-{plan_desc}
-
-要求：
-1. 严格按照脱敏计划处理
-2. 保持文本其他部分不变
-3. 返回完整的脱敏后文本
-"""
+            # 将 entity_list 转回 pii-masker 要求的 markers 格式
+            markers = []
+            for e in state["entity_list"]:
+                pos = e.get("position", {})
+                markers.append({
+                    "type": e.get("type", "unknown"),
+                    "value": e.get("value", ""),
+                    "position": [pos.get("start", 0), pos.get("end", 0)],
+                    "confidence": e.get("confidence", 0.0),
+                })
             
-            result = await self.transformer.run(prompt)
-            state["output_message"] = result.content
+            # 构造 pii-masker 要求的 JSON 输入（不再传 strategy，由 agent 内部决定）
+            skill_input = json.dumps({
+                "text": state["input_message"],
+                "markers": markers,
+            }, ensure_ascii=False)
+            
+            # 让 transformer 基于自身 identity + pii-masker skill 工作
+            result = await self.transformer.run(skill_input)
+            
+            # 解析输出：优先取 masked_text
+            content = result.content
+            output_text = content
+            json_match = re.search(r'\{.*\}', content, re.DOTALL)
+            if json_match:
+                try:
+                    parsed = json.loads(json_match.group())
+                    output_text = parsed.get("masked_text", content)
+                except json.JSONDecodeError:
+                    pass
+            
+            state["output_message"] = output_text
             state["transformation_status"] = "completed"
             
         except Exception as e:
@@ -280,23 +278,41 @@ class PIIPipelineNodes:
         
         return state
     
-    def _format_masking_plan(self, plan: List[MaskingPlanItem]) -> str:
-        """格式化脱敏计划"""
-        lines = []
-        for item in plan:
-            entity = item["entity"]
-            lines.append(f"- {entity['type']}: '{entity['value']}' -> {item['strategy']}")
-        return "\n".join(lines)
+    async def validate_transform_node(self, state: DeIdentificationState) -> DeIdentificationState:
+        """校验转换节点 - 验证 transformer 输出是否有效"""
+        output = state.get("output_message", "")
+        input_msg = state.get("input_message", "")
+        
+        is_valid = False
+        if output and isinstance(output, str):
+            if output.strip() and output.strip() != input_msg.strip():
+                is_valid = True
+                # 检查原始敏感值是否仍存在于输出中
+                for e in state.get("entity_list", []):
+                    val = e.get("value", "")
+                    if val and val in output:
+                        is_valid = False
+                        state["error"] = f"Transform validation failed: raw value '{val}' still present"
+                        break
+        
+        meta = state.get("transformation_metadata", {})
+        meta["valid"] = is_valid
+        if not is_valid:
+            meta["retry_count"] = meta.get("retry_count", 0) + 1
+        state["transformation_metadata"] = meta
+        return state
     
     async def audit_node(self, state: DeIdentificationState) -> DeIdentificationState:
         """审计节点 - 记录处理日志"""
+        output_msg = state.get("output_message") or ""
         state["audit_log"] = {
             "session_id": state["session_id"],
             "input_preview": state["input_message"][:100] + "..." if len(state["input_message"]) > 100 else state["input_message"],
             "entity_count": len(state["entity_list"]),
             "entities": [{"type": e["type"], "value": e["value"]} for e in state["entity_list"]],
-            "masking_applied": len(state["masking_plan"]) > 0,
-            "output_preview": state["output_message"][:100] + "..." if state["output_message"] and len(state["output_message"]) > 100 else state["output_message"],
+            "masking_applied": state.get("transformation_status") == "completed" and output_msg != state["input_message"],
+            "output_preview": output_msg[:100] + "..." if len(output_msg) > 100 else output_msg,
+            "error": state.get("error"),
         }
         return state
     
@@ -308,24 +324,35 @@ class PIIPipelineNodes:
 
 # ==================== 条件函数 ====================
 
-def has_entities_condition(state: DeIdentificationState) -> str:
+def route_after_validate_detect(state: DeIdentificationState) -> str:
     """
-    条件：是否有实体需要脱敏
+    检测校验后路由
     
     Returns:
-        "transform" - 有实体，继续脱敏
-        "audit" - 无实体，跳过脱敏
+        "transform" - 检测结果有效，继续脱敏
+        "audit" - 检测无效或无实体，跳过脱敏
     """
-    if state.get("entity_list") and len(state["entity_list"]) > 0:
+    if state.get("detection_metadata", {}).get("valid") and state.get("entity_list"):
         return "transform"
     return "audit"
 
 
-def no_entities_condition(state: DeIdentificationState) -> str:
-    """条件：无实体"""
-    if not state.get("entity_list") or len(state["entity_list"]) == 0:
+def route_after_validate_transform(state: DeIdentificationState) -> str:
+    """
+    转换校验后路由（纯函数，不修改 state）
+    
+    Returns:
+        "audit" - 脱敏结果有效或重试次数已达上限，进入审计
+        "transform" - 脱敏失败，需要重试
+    """
+    if state.get("transformation_metadata", {}).get("valid"):
         return "audit"
-    return "transform"
+    
+    retry_count = state.get("transformation_metadata", {}).get("retry_count", 0)
+    if retry_count < 2:
+        return "transform"
+    
+    return "audit"
 
 
 # ==================== 构建图 ====================
@@ -335,7 +362,7 @@ def build_pii_pipeline(
     checkpointer = None
 ) -> Any:
     """
-    构建 PII 处理流水线
+    构建 PII 处理流水线（配置驱动，不再硬编码节点和边）
     
     Args:
         config: 应用配置
@@ -347,38 +374,9 @@ def build_pii_pipeline(
     if config is None:
         config = load_config()
     
-    # 初始化 Runtime 管理器
-    runtime_manager = AgentRuntimeManager(config)
-    nodes = PIIPipelineNodes(runtime_manager, config)
-    
-    # 构建图
-    workflow = StateGraph(DeIdentificationState)
-    
-    # 添加节点
-    workflow.add_node("input", nodes.input_node)
-    workflow.add_node("detect", nodes.detect_node)
-    workflow.add_node("policy", nodes.policy_node)
-    workflow.add_node("transform", nodes.transform_node)
-    workflow.add_node("audit", nodes.audit_node)
-    workflow.add_node("output", nodes.output_node)
-    
-    # 定义流程
-    workflow.set_entry_point("input")
-    workflow.add_edge("input", "detect")
-    workflow.add_edge("detect", "policy")
-    workflow.add_edge("policy", "transform")
-    workflow.add_edge("transform", "audit")
-    workflow.add_edge("audit", "output")
-    workflow.add_edge("output", END)
-    
-    # 条件：如果有错误，直接到输出
-    # （可以添加更复杂的错误处理）
-    
-    # 编译时注入 checkpointer（支持持久化）
-    if checkpointer:
-        return workflow.compile(checkpointer=checkpointer)
-    else:
-        return workflow.compile()
+    # 统一通过 WorkflowBuilder 从配置构建
+    from .workflow_builder import build_workflow
+    return build_workflow("pii", config, checkpointer)
 
 
 # ==================== 便捷函数 ====================
@@ -436,6 +434,7 @@ async def process_pii(
             "policy_status": "pending",
             "masking_plan": [],
             "transformation_status": "pending",
+            "transformation_metadata": {},
             "output_message": None,
             "audit_log": {},
             "error": None,
@@ -504,6 +503,7 @@ async def stream_pii(
         "policy_status": "pending",
         "masking_plan": [],
         "transformation_status": "pending",
+        "transformation_metadata": {},
         "output_message": None,
         "audit_log": {},
         "error": None,

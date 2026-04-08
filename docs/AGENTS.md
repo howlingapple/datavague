@@ -325,50 +325,65 @@ class MyTool(BaseTool):
 
 ## LangGraph Integration
 
-### State Definition
+### State Definition (配置驱动)
 
 ```python
-class AgentGraphState(TypedDict):
-    request: Dict[str, Any]           # 请求信息
-    session_key: Optional[str]        # Session key
-    session_id: Optional[str]         # Session ID
-    message: str                      # 处理消息
-    agent_id: Optional[str]           # Agent ID
-    detection_result: Optional[Dict]  # PII检测结果
-    masking_result: Optional[Dict]    # 脱敏结果
-    retry_count: int                  # 重试计数
-    should_retry: bool                # 是否重试
-    output: Optional[str]             # 输出
-    error: Optional[Dict]             # 错误
-    completed: bool                   # 是否完成
+@dataclass
+class WorkflowState:
+    """工作流状态 - 配置驱动"""
+    input: str = ""                    # 输入消息
+    output: str = ""                   # 输出结果
+    steps: Dict[str, Dict] = field(default_factory=dict)  # 步骤状态
+    current_step: str = ""             # 当前步骤
+    error: Optional[str] = None        # 错误信息
+    completed: bool = False            # 是否完成
+    session_id: Optional[str] = None   # Session ID
+    agent_id: Optional[str] = None     # Agent ID
+    should_retry: bool = False         # 是否重试
+    request: Dict[str, Any] = field(default_factory=dict)  # 原始请求
 ```
 
-### Graph Workflow
+### Graph Workflow (配置驱动)
+
+工作流通过 YAML 配置定义，而非硬编码：
+
+```yaml
+# config/workflows/default.yaml
+workflow:
+  name: "default"
+  state_type: "WorkflowState"
+  entry_node: "validate"
+  exit_node: "finalize"
+  
+  nodes:
+    - id: "validate"
+      type: "process"
+      handler: "validate_request"
+    
+    - id: "execute"
+      type: "process"
+      handler: "execute_agent"
+    
+    - id: "finalize"
+      type: "exit"
+      handler: "finalize"
+  
+  edges:
+    - from: "validate"
+      to: "execute"
+    - from: "execute"
+      to: "finalize"
+      condition: "completed"
+```
 
 ```python
-# 构建图
-workflow = StateGraph(AgentGraphState)
+# 从配置构建图
+from config.workflow_loader import load_workflow
+from agent_dispatcher.workflow_engine import ConfigurableWorkflowBuilder
 
-# 添加节点
-workflow.add_node("validate", self.nodes.validate_request)
-workflow.add_node("detect_agent", self.nodes.detect_agent)
-workflow.add_node("execute", self.nodes.execute_agent)
-workflow.add_node("finalize", self.nodes.finalize)
-
-# 定义边
-workflow.set_entry_point("validate")
-workflow.add_edge("validate", "detect_agent")
-workflow.add_edge("detect_agent", "execute")
-
-# 条件边
-workflow.add_conditional_edges(
-    "execute",
-    lambda state: "retry" if state.get("should_retry") else "finalize"
-)
-
-# 编译
-checkpointer = MemorySaver()
-graph = workflow.compile(checkpointer=checkpointer)
+config = load_workflow("default")
+builder = ConfigurableWorkflowBuilder()
+graph = builder.build(config)
 ```
 
 ## Layer Integration

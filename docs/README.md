@@ -6,6 +6,7 @@
 
 - **AI 驱动的 PII 处理**：使用大模型智能识别和脱敏个人敏感信息
 - **分层架构设计**：API → Gateway → Bridge → Agent Dispatcher → Agent Runtime → Skills → Model
+- **配置驱动工作流**：YAML 定义工作流，LangGraph 执行编排
 - **LangGraph 编排**：基于 LangGraph 的 Agent 工作流编排
 - **OpenClaw-style Skills**：声明式 Skill 定义，支持动态加载
 - **纯 CPU 运行**：无需 GPU，普通机器即可运行
@@ -70,32 +71,155 @@ python -m cli config show
 
 ## CLI 命令参考
 
-| 命令 | 说明 | 示例 |
-|------|------|------|
-| `chat` | 交互式对话（默认） | `python -m cli chat` |
-| `run` | 单次执行 | `python -m cli run "你好"` |
-| `skill list` | 列出 Skills | `python -m cli skill list` |
-| `session list` | 列出会话 | `python -m cli session list` |
-| `config show` | 显示配置 | `python -m cli config show` |
-
-### CLI 选项
+### 全局选项
 
 ```bash
-python -m cli [选项] [命令]
+python -m cli [全局选项] <命令> [命令选项]
 
-选项:
-  --mode {runtime,bridge}  运行模式: runtime(直连) 或 bridge(完整链路)
+全局选项:
+  --mode {runtime,bridge}  运行模式: runtime(直连) 或 bridge(完整链路) [默认: runtime]
+  --workflow, -w          工作流名称（指定后走完整业务流程）
   --config PATH           配置文件路径
   --no-color             禁用彩色输出
   --version              显示版本
-
-命令:
-  chat                   交互式对话
-  run                    单次执行
-  skill                  Skill 管理
-  session                会话管理
-  config                 配置管理
 ```
+
+### `chat` 命令 - 交互式对话
+
+启动 REPL 风格的交互式对话界面（默认命令）。
+
+```bash
+python -m cli chat [选项]
+
+选项:
+  --agent ID      指定 Agent ID（默认从配置获取）
+  --session ID    恢复指定会话ID
+
+示例:
+  python -m cli                    # 启动交互式对话
+  python -m cli chat               # 同上
+  python -m cli chat --agent pii   # 使用指定 Agent
+  python -m cli chat --session abc123  # 恢复会话
+```
+
+**交互命令：**
+- `/help` - 显示帮助
+- `/exit` - 退出程序
+- `/clear` - 清空当前会话
+- `/skills` - 显示本次使用的 Skills
+- `/sessions` - 列出所有会话
+- `/switch <id>` - 切换到指定会话
+- `/status` - 显示系统状态
+
+### `run` 命令 - 单次执行
+
+执行单次查询，适用于脚本调用和管道操作。
+
+```bash
+python -m cli run [选项] <query>
+
+参数:
+  query              查询内容（必需）- 要发送给 Agent 的消息
+
+选项:
+  --workflow, -w     工作流名称（指定后走完整业务流程）
+  --mode {runtime,bridge}  运行模式 [默认: runtime]
+  --agent ID         Agent ID
+  --session ID       会话ID
+  --stream           启用流式输出
+
+示例:
+  python -m cli run "你好"                    # 基础单次执行
+  python -m cli run "需要脱敏的文本" --workflow pii   # 使用工作流
+  python -m cli run "你好" --stream           # 流式输出
+  python -m cli run "你好" --mode bridge      # Bridge 模式
+```
+
+**关于 `query` 参数：**
+- `query` 是 `run` 命令的**位置参数**，表示要发送给 Agent 的查询内容
+- 由于它是位置参数，必须放在命令选项之后
+- 如果内容包含空格，需要用引号包裹
+- 支持通过管道传入：`echo "查询内容" | python -m cli run -`
+
+### `skill` 命令 - Skill 管理
+
+```bash
+python -m cli skill <子命令>
+
+子命令:
+  list              列出所有 Skills
+  show <name>       显示指定 Skill 详情
+  test <name>       测试指定 Skill
+
+示例:
+  python -m cli skill list              # 列出所有 Skills
+  python -m cli skill show pii-detector # 显示 pii-detector 详情
+  python -m cli skill test calculator   # 测试 calculator
+```
+
+### `session` 命令 - 会话管理
+
+```bash
+python -m cli session <子命令>
+
+子命令:
+  list [--limit N]      列出会话（默认最多20个）
+  show <id>             显示会话详情
+  remove <id>           删除指定会话
+  clear [--force]       清空所有会话
+
+示例:
+  python -m cli session list            # 列出会话
+  python -m cli session show abc123     # 显示会话详情
+  python -m cli session remove abc123   # 删除会话
+  python -m cli session clear --force   # 清空所有会话
+```
+
+### `config` 命令 - 配置管理
+
+```bash
+python -m cli config <子命令>
+
+子命令:
+  show              显示当前配置
+  paths             显示配置搜索路径
+
+示例:
+  python -m cli config show             # 显示配置
+  python -m cli config paths            # 显示搜索路径
+```
+
+### CLI 工作流模式
+
+CLI 支持通过 `--workflow` 参数指定工作流，走完整的业务流程：
+
+```bash
+# 1. Runtime 直连模式（默认，快速测试）
+python -m cli run "你好"
+
+# 2. Runtime + 工作流（走完整业务流程）
+python -m cli run --workflow default "你好"
+python -m cli run -w pii "需要脱敏的文本：张三，手机号13812345678"
+
+# 3. Bridge + 工作流（像外部 HTTP 请求一样）
+python -m cli run --mode bridge --workflow default "你好"
+
+# 4. 全局参数方式
+python -m cli --workflow default run "你好"
+```
+
+**参数顺序说明：**
+- 全局选项（如 `--workflow`）可以放在命令之前或之后
+- 命令选项（如 `--stream`）必须紧跟在命令之后
+- `query` 作为位置参数，必须放在所有选项之后
+
+**模式对比：**
+
+| 模式 | 路径 | 工作流支持 | 适用场景 |
+|------|------|-----------|---------|
+| `runtime` (默认) | CLI → RuntimeClient → AgentRuntime | ❌ 无 | 本地快速测试 |
+| `runtime --workflow` | CLI → RuntimeClient → GraphAgentHandlers → Orchestrator | ✅ 有 | 测试工作流 |
+| `bridge --workflow` | CLI → RuntimeClient → GraphAgentHandlers → Orchestrator | ✅ 有 | 模拟外部请求 |
 
 ## 核心功能
 
@@ -209,6 +333,7 @@ datavague/
 │
 ├── agent_dispatcher/         # Agent 调度层 (LangGraph)
 │   ├── graph_handlers.py     # LangGraph 处理器
+│   ├── workflow_engine.py    # 工作流执行引擎
 │   ├── registry.py           # Agent 注册表
 │   ├── session.py            # 会话管理
 │   └── runtime_bridge.py     # Runtime 桥接
@@ -243,7 +368,12 @@ datavague/
 │
 ├── config/                   # 配置中心
 │   ├── loader.py             # 配置加载器
-│   └── default.yaml          # 默认配置
+│   ├── parser.py             # 配置解析器
+│   ├── workflow_loader.py    # 工作流配置加载器
+│   ├── default.yaml          # 默认配置
+│   └── workflows/            # 工作流配置目录
+│       ├── default.yaml      # 默认工作流
+│       └── pii.yaml          # PII 工作流
 │
 ├── cli/                      # 命令行工具
 │   ├── main.py               # CLI 主入口
