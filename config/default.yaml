@@ -22,22 +22,22 @@ models:
   list:
     - name: "Qwen3.5-0.8B"
       provider: "local"
-      path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
+      path: ""
       device: "cpu"
       max_length: 2048
       description: "轻量级模型，适合快速响应"
 
     - name: "Qwen3-API"
       provider: "api"
-      api_base_url: "https://api-inference.modelscope.cn/v1"
-      api_key: "ms-6fae75a3-29ab-42bd-b49c-cf6df6e74047"
+      api_base_url: "h"
+      api_key: ""
       api_model_id: "Qwen/Qwen3-8B"
       description: "魔搭社区在线模型"
 
     - name: "Kimi-API"
       provider: "api"
-      api_base_url: "https://api-inference.modelscope.cn/v1"
-      api_key: "ms-6fae75a3-29ab-42bd-b49c-cf6df6e74047"
+      api_base_url: "ht"
+      api_key: ""
       api_model_id: "moonshotai/Kimi-K2.5"
       enable_thinking: false
       description: "Kimi模型"
