@@ -1,6 +1,6 @@
 # DataVague - 智能数据处理服务
 
-基于 Qwen3.5-0.8B 模型的智能数据处理服务，专注于个人信息去标识化（PII De-identification），遵循中国国家标准 GB/T 37964-2019。
+专注于个人信息去标识化（PII De-identification），遵循中国国家标准 GB/T 37964-2019。
 
 ## 项目特点
 
@@ -9,7 +9,7 @@
 - **配置驱动工作流**：YAML 定义工作流，LangGraph 执行编排
 - **LangGraph 编排**：基于 LangGraph 的 Agent 工作流编排
 - **OpenClaw-style Skills**：声明式 Skill 定义，支持动态加载
-- **纯 CPU 运行**：无需 GPU，普通机器即可运行
+
 
 ## 快速开始
 

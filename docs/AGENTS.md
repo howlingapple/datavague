@@ -2,12 +2,10 @@
 
 ## Project Overview
 
-**DataVague** 是一个基于 Qwen3.5-0.8B 的智能数据处理服务，采用分层架构设计。项目专注于个人信息去标识化（PII De-identification），遵循中国国家标准 GB/T 37964-2019。
+**D采用分层架构设计。项目专注于个人信息去标识化（PII De-identification），遵循中国国家标准 GB/T 37964-2019。
 
 ### Key Characteristics
 
-- **Model**: Qwen3.5-0.8B (Alibaba's lightweight multimodal LLM)
-- **Runtime**: Pure CPU environment (no GPU required)
 - **Architecture**: Layered design with Gateway, Agent Dispatcher (LangGraph), Agent Runtime, and Skills
 - **Language**: Chinese (项目使用中文注释和文档)
 - **Domain Focus**: Personal Information De-identification (PII masking following Chinese national standards GB/T 37964-2019)

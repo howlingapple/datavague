@@ -30,14 +30,14 @@ models:
     - name: "Qwen3-API"
       provider: "api"
       api_base_url: "https://api-inference.modelscope.cn/v1"
-      api_key: "ms-715d2e7e-5275-414a-877a-023d4abc0b74"
+      api_key: "ms-6fae75a3-29ab-42bd-b49c-cf6df6e74047"
       api_model_id: "Qwen/Qwen3-8B"
       description: "魔搭社区在线模型"
 
     - name: "Kimi-API"
       provider: "api"
       api_base_url: "https://api-inference.modelscope.cn/v1"
-      api_key: "ms-715d2e7e-5275-414a-877a-023d4abc0b74"
+      api_key: "ms-6fae75a3-29ab-42bd-b49c-cf6df6e74047"
       api_model_id: "moonshotai/Kimi-K2.5"
       enable_thinking: false
       description: "Kimi模型"
