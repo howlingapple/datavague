@@ -5,72 +5,74 @@ workflow:
   name: "pii"
   description: "敏感信息检测与脱敏完整流程"
   state_type: "DeIdentificationState"
+  context_type: "AgentContext"
   entry_node: "input"
   exit_node: "output"
-  
+
+  compilation:
+    debug: False
+
   nodes:
     - id: "input"
       type: "entry"
-      handler: "input_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:input_node"
       description: "初始化状态"
-    
+
     - id: "detect"
       type: "agent"
-      handler: "detect_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:detect_node"
       description: "检测敏感信息"
       on_error: "audit"
-    
+
     - id: "validate_detect"
       type: "process"
-      handler: "validate_detect_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:validate_detect_node"
       description: "校验检测结果"
-    
+
     - id: "transform"
       type: "agent"
-      handler: "transform_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:transform_node"
       description: "执行脱敏"
       on_error: "audit"
-    
+
     - id: "validate_transform"
       type: "process"
-      handler: "validate_transform_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:validate_transform_node"
       description: "校验脱敏结果"
-    
+
     - id: "audit"
       type: "process"
-      handler: "audit_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:audit_node"
       description: "记录审计日志"
-    
+
     - id: "output"
       type: "exit"
-      handler: "output_node"
+      handler: "agent_dispatcher.nodes.pii_nodes:output_node"
       description: "输出结果"
-  
+
   edges:
+    - from: "START"
+      to: "input"
+
     - from: "input"
       to: "detect"
-    
+
     - from: "detect"
       to: "validate_detect"
-    
+
     - from: "validate_detect"
-      to: "transform"
-      condition: "route_after_validate_detect"
-    
-    - from: "validate_detect"
-      to: "audit"
-      condition: "route_after_validate_detect"
-    
+      targets: ["transform", "audit"]
+      condition: "agent_dispatcher.nodes.pii_nodes:route_after_validate_detect"
+
     - from: "transform"
       to: "validate_transform"
-    
+
     - from: "validate_transform"
-      to: "audit"
-      condition: "route_after_validate_transform"
-    
-    - from: "validate_transform"
-      to: "transform"
-      condition: "route_after_validate_transform"
-    
+      targets: ["audit", "transform"]
+      condition: "agent_dispatcher.nodes.pii_nodes:route_after_validate_transform"
+
     - from: "audit"
       to: "output"
+
+    - from: "output"
+      to: "END"

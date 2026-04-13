@@ -5,80 +5,77 @@ workflow:
   name: "default"
   description: "默认 Agent 处理工作流"
   state_type: "WorkflowState"
+  context_type: "AgentContext"
   entry_node: "validate"
   exit_node: "finalize"
-  
-  # 节点定义
+
   nodes:
     - id: "validate"
       type: "process"
-      handler: "validate_request"
+      handler: "agent_dispatcher.nodes.common_nodes:validate_request"
       description: "验证请求"
-    
+
     - id: "idempotency"
       type: "process"
-      handler: "check_idempotency"
+      handler: "agent_dispatcher.nodes.common_nodes:check_idempotency"
       description: "幂等性检查"
-    
+
     - id: "resolve_session"
       type: "process"
-      handler: "resolve_session"
+      handler: "agent_dispatcher.nodes.common_nodes:resolve_session"
       description: "解析会话"
-    
+
     - id: "handle_reset"
       type: "process"
-      handler: "handle_reset_command"
+      handler: "agent_dispatcher.nodes.common_nodes:handle_reset_command"
       description: "处理重置命令"
-    
+
     - id: "detect_agent"
       type: "process"
-      handler: "detect_agent"
+      handler: "agent_dispatcher.nodes.common_nodes:detect_agent"
       description: "检测 Agent 类型"
-    
+
     - id: "execute"
       type: "process"
-      handler: "execute_agent"
+      handler: "agent_dispatcher.nodes.common_nodes:execute_agent"
       description: "执行 Agent"
-    
+
     - id: "retry"
       type: "process"
-      handler: "handle_retry"
+      handler: "agent_dispatcher.nodes.common_nodes:handle_retry"
       description: "处理重试"
-    
+
     - id: "finalize"
       type: "exit"
-      handler: "finalize"
+      handler: "agent_dispatcher.nodes.common_nodes:finalize"
       description: "完成处理"
-  
-  # 边定义（流程连接）
+
   edges:
+    - from: "START"
+      to: "validate"
+
     - from: "validate"
       to: "idempotency"
-    
+
     - from: "idempotency"
       to: "resolve_session"
-    
+
     - from: "resolve_session"
       to: "handle_reset"
-    
+
     - from: "handle_reset"
       to: "detect_agent"
-    
+
     - from: "detect_agent"
       to: "execute"
-    
+
     - from: "execute"
-      to: "finalize"
-      condition: "completed"
-    
-    - from: "execute"
-      to: "retry"
-      condition: "should_retry"
-    
+      targets: ["finalize", "retry"]
+      condition: "agent_dispatcher.nodes.common_nodes:route_after_execute"
+
     - from: "retry"
-      to: "execute"
-      condition: "can_retry"
-    
-    - from: "retry"
-      to: "finalize"
-      condition: "max_retries_exceeded"
+      targets: ["execute", "finalize"]
+      condition: "agent_dispatcher.nodes.common_nodes:route_after_retry"
+
+    - from: "finalize"
+      to: "END"

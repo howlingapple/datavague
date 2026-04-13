@@ -52,15 +52,9 @@ class LoadSkillTool(BaseTool):
         name = arguments.get("name", "")
         reason = arguments.get("reason", "")
 
-        print(f"[LoadSkillTool] execute called: name='{name}', reason='{reason}'")
-        print(f"[LoadSkillTool] available skills: {self.skills_registry.get_skill_names()}")
-
         skill = self.skills_registry.get(name)
         if not skill:
-            print(f"[LoadSkillTool] ERROR: Skill '{name}' not found in registry")
             return ToolResult.error_result(f"Skill not found: '{name}'")
-
-        print(f"[LoadSkillTool] Skill '{name}' found, content length={len(skill.content)}")
 
         # 返回短数据文本 + 特殊标记元数据
         return ToolResult.success_result(

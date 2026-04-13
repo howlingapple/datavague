@@ -3,35 +3,35 @@
 dispatcher:
   # 默认工作流
   default_workflow: "pii"
-  
+
   # Handler 映射（配置名称 → Python 函数路径）
   handlers:
-    input_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.input_node"
-    detect_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.detect_node"
-    validate_detect_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.validate_detect_node"
-    transform_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.transform_node"
-    validate_transform_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.validate_transform_node"
-    audit_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.audit_node"
-    output_node: "agent_dispatcher.pii_pipeline:PIIPipelineNodes.output_node"
-  
+    input_node: "agent_dispatcher.nodes.pii_nodes:input_node"
+    detect_node: "agent_dispatcher.nodes.pii_nodes:detect_node"
+    validate_detect_node: "agent_dispatcher.nodes.pii_nodes:validate_detect_node"
+    transform_node: "agent_dispatcher.nodes.pii_nodes:transform_node"
+    validate_transform_node: "agent_dispatcher.nodes.pii_nodes:validate_transform_node"
+    audit_node: "agent_dispatcher.nodes.pii_nodes:audit_node"
+    output_node: "agent_dispatcher.nodes.pii_nodes:output_node"
+
   # 条件函数映射
   conditions:
-    route_after_validate_detect: "agent_dispatcher.pii_pipeline:route_after_validate_detect"
-    route_after_validate_transform: "agent_dispatcher.pii_pipeline:route_after_validate_transform"
-  
+    route_after_validate_detect: "agent_dispatcher.nodes.pii_nodes:route_after_validate_detect"
+    route_after_validate_transform: "agent_dispatcher.nodes.pii_nodes:route_after_validate_transform"
+
   # 工作流列表
   workflows:
     - name: "pii"
       file: "pii.yaml"
       enabled: true
-    
-    - name: "quick_detect"
-      file: "quick_detect.yaml"
-      enabled: false
-  
+
+  # 编译配置
+  compilation:
+    debug: False
+
   # 运行时设置
   settings:
     max_concurrent: 100
     checkpoint_interval: 10
     status_query_enabled: true
-    stream_mode: "updates"  # values | updates | messages | custom | debug
+    stream_mode: "updates"

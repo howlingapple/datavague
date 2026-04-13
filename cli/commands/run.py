@@ -106,10 +106,7 @@ class RunCommand:
                 if new_session_id:
                     print(f"[INFO] 会话ID: {new_session_id}", file=sys.stderr)
                     
-                # 如果有元数据，打印调试信息
-                metadata = response.get("metadata")
-                if metadata:
-                    print(f"[DEBUG] 元数据: {metadata}", file=sys.stderr)
+
             else:
                 error = response.get("error", "未知错误")
                 print(f"[ERROR] {error}", file=sys.stderr)

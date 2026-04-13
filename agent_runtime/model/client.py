@@ -67,18 +67,15 @@ class ModelClient:
         if not self.backend.is_ready:
             raise RuntimeError("模型后端未就绪")
 
-        print(f"[ModelClient] 开始生成，messages 数量: {len(messages)}")
         response = self.backend.generate(
             messages=messages,
             max_new_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
         )
-        print(f"[ModelClient] 生成完成，response长度: {len(response)}, 前100字符: {response[:100]!r}")
 
         # 解析工具调用
         content, tool_calls = self._tool_parser.parse(response)
-        print(f"[ModelClient] 解析工具调用: 原始内容长度={len(response)}, 清理后长度={len(content)}, 工具调用数={len(tool_calls)}")
 
         return GenerationResult(
             content=content,

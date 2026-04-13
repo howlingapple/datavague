@@ -83,34 +83,28 @@ class SkillsLoader:
     def _load_from_path(self, path: Path) -> List[ParsedSkill]:
         """从路径加载 skills"""
         skills: List[ParsedSkill] = []
-        print(f"[SkillsLoader] Loading from path: {path}, is_dir={path.is_dir()}, is_file={path.is_file()}")
 
         if path.is_file() and path.name == "SKILL.md":
             # 直接加载单个 skill 文件
             skill = self.parser.parse(path.parent)
             if skill:
                 skills.append(skill)
-                print(f"[SkillsLoader] Loaded single skill file: {skill.name}")
             else:
                 self.errors.extend(self.parser.get_errors())
                 self.parser.clear_errors()
         elif path.is_dir():
             # 扫描目录下的所有 skill 子目录
             subdirs = [item for item in sorted(path.iterdir()) if item.is_dir()]
-            print(f"[SkillsLoader] Scanning directory {path}, found {len(subdirs)} subdirectories")
             for item in subdirs:
                 skill_file = item / "SKILL.md"
                 if skill_file.exists():
-                    print(f"[SkillsLoader] Found SKILL.md in {item.name}, parsing...")
                     skill = self.parser.parse(item)
                     if skill:
                         skills.append(skill)
-                        print(f"[SkillsLoader] Parsed skill: {skill.name}")
                     else:
                         self.errors.extend(self.parser.get_errors())
                         self.parser.clear_errors()
 
-        print(f"[SkillsLoader] Loaded {len(skills)} skills from {path}")
         # 限制每个来源的数量
         if len(skills) > self.context.max_skills_per_source:
             self.warnings.append(

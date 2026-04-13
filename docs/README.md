@@ -286,33 +286,396 @@ GET http://localhost:8003/health
 GET http://localhost:8003/ready
 ```
 
-## 配置文件
+## 配置规范
 
-编辑 `config/default.yaml` 调整参数：
+项目采用 **YAML 配置驱动** 设计，服务参数、模型路由、Agent 定义、工作流结构、Skill 声明等均可通过修改配置文件调整。但需要注意：**工作流节点的实际运行逻辑（`handler` 和 `condition`）仍需在 Python 代码中实现**，工作流配置仅负责编排节点与边，而非完全替代编码。因此，新增业务逻辑时需要“先编码实现函数，再在配置中引用注册”。
+
+### 配置加载优先级
+
+1. 环境变量 `CONFIG_PATH` 指定的自定义配置文件
+2. `config/default.yaml`（默认主配置）
+3. `config/dispatcher.yaml`（调度层配置）
+4. `config/agents/*.yaml`（Agent 定义，自动加载）
+5. `config/workflows/*.yaml`（工作流定义，自动加载）
+6. `skills/*/SKILL.md`（Skill 声明，自动加载）
+
+---
+
+### 1. 主配置：`config/default.yaml`
+
+负责服务端口、模型仓库、会话管理、生成参数、日志级别、业务流程和状态持久化。
 
 ```yaml
+# ── Agent 全局配置 ──
+agents:
+  default_agent_id: "detector"          # 默认使用的 
+  list: []                               # 内联 
 server:
   host: "0.0.0.0"
   port: 8003
+  workers: 1
 
-model:
-  path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
-  device: "cpu"
-  max_length: 2048
+# ── 模型仓库配置 ──
+models:
+  list:
+    - name: "Qwen3.5-0.8B"
+      provider: "local"                  # local | api
+      path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
+      device: "cpu"
+      max_length: 2048
+      description: "轻量级模型，适合快速响应"
 
+    - name: "Kimi-API"
+      provider: "api"
+      api_base_url: "https://api-inference.modelscope.cn/v1"
+      api_key: "your-api-key"
+      api_model_id: "moonshotai/Kimi-K2.5"
+      enable_thinking: false
+      description: "Kimi模型"
+
+  preload:
+    enabled: true
+    models:
+      - "Kimi-API"
+
+  default: "Kimi-API"                    # 默认使用的模型名称
+
+# ── 会话配置 ──
 session:
   max_sessions: 100
-  timeout: 3600
-  context_window: 10
+  timeout: 3600                          # 秒
+  context_window: 10                     # 保留最近 N 轮对话
 
+# ── 生成参数配置 ──
 generation:
-  max_new_tokens: 512
+  max_new_tokens: 1024
   temperature: 0.7
   top_p: 0.9
+  do_sample: true
 
+# ── 日志配置 ──
 log:
-  level: "INFO"
+  level: "INFO"                          # DEBUG | INFO | WARNING | ERROR
+
+# ── 业务流程配置（快捷流程定义） ──
+workflow:
+  default_flow:
+    - node: "input"
+    - node: "detect"
+      agent: "detector"
+    - node: "policy"
+    - node: "transform"
+      agent: "transformer"
+      condition: "entities_found"
+    - node: "audit"
+    - node: "output"
+
+# ── 状态持久化配置（Checkpoint） ──
+checkpoint:
+  enabled: true
+  storage_type: "json"                   # json | sqlite | redis
+
+  json:
+    base_dir: "./checkpoints"
+    max_history_per_session: 10
+    auto_cleanup: true
+    cleanup_after_days: 7
+
+  sqlite:
+    db_path: "./checkpoints.db"
+
+  performance:
+    async_write: true
+    write_interval: 5                    # 批量写入间隔（秒）
 ```
+
+**修改指导：**
+- 切换模型：修改 `models.default` 为 `models.list` 中某个 `name`。
+- 新增本地模型：在 `models.list` 中追加一个 `provider: local` 的条目。
+- 调整生成效果：修改 `generation` 下的 `temperature`、`max_new_tokens` 等参数。
+- 启用 sqlite 持久化：将 `checkpoint.storage_type` 改为 `sqlite`，并配置 `sqlite.db_path`。
+
+---
+
+### 2. 调度器配置：`config/dispatcher.yaml`
+
+负责 LangGraph 工作流的 Handler/Condition 映射、工作流注册和运行时参数。
+
+```yaml
+dispatcher:
+  default_workflow: "pii"                # 默认工作流名称
+
+  # Handler 映射：配置名称 → Python 函数路径（模块:函数名）
+  handlers:
+    input_node: "agent_dispatcher.nodes.pii_nodes:input_node"
+    detect_node: "agent_dispatcher.nodes.pii_nodes:detect_node"
+    validate_detect_node: "agent_dispatcher.nodes.pii_nodes:validate_detect_node"
+    transform_node: "agent_dispatcher.nodes.pii_nodes:transform_node"
+    validate_transform_node: "agent_dispatcher.nodes.pii_nodes:validate_transform_node"
+    audit_node: "agent_dispatcher.nodes.pii_nodes:audit_node"
+    output_node: "agent_dispatcher.nodes.pii_nodes:output_node"
+
+  # 条件函数映射：用于工作流中的分支判断
+  conditions:
+    route_after_validate_detect: "agent_dispatcher.nodes.pii_nodes:route_after_validate_detect"
+    route_after_validate_transform: "agent_dispatcher.nodes.pii_nodes:route_after_validate_transform"
+
+  # 工作流列表（对应 config/workflows/ 下的文件）
+  workflows:
+    - name: "pii"
+      file: "pii.yaml"
+      enabled: true
+
+  # 编译配置
+  compilation:
+    debug: False
+
+  # 运行时设置
+  settings:
+    max_concurrent: 100
+    checkpoint_interval: 10
+    status_query_enabled: true
+    stream_mode: "updates"               # updates | values | debug
+```
+
+**修改指导：**
+- 新增工作流：在 `workflows` 列表中注册，并在 `config/workflows/` 下创建同名 `.yaml` 文件。
+- 新增节点 Handler：在 `handlers` 中增加映射，指向已实现的 Python 函数；然后在工作流配置中引用该 handler 名称。
+- 新增分支条件：在 `conditions` 中注册条件函数，然后在工作流 `edges` 中通过 `condition` 引用。
+
+---
+
+### 3. Agent 配置：`config/agents/<agent_id>.yaml`
+
+每个 Agent 独立一个配置文件，系统自动加载 `config/agents/` 目录下所有 `.yaml`。
+
+```yaml
+agent:
+  id: "detector"                         # Agent 唯一标识（必须）
+  name: "敏感信息检测器"
+  role: "detection"                      # detection | transformation | general
+  description: "识别多模态数据中的敏感信息，只检测不修改"
+  identity: |                            # 系统提示词/角色设定
+    你是敏感信息检测专家。
+    任务：识别输入中的所有个人敏感信息（PII）。
+    约束：只输出识别结果，严禁修改任何数据。
+
+  capabilities: ["pii_detection", "multimodal_analysis"]
+
+  # 功能开关
+  enable_tools: true
+  enable_memory: false
+  enable_skills: true
+
+  # 路径配置
+  workspace: "./workspaces/detector"
+  agent_dir: "./agents/detector"
+  skills_dirs: ["./skills"]
+  skills_allow: ["pii-detector"]         # 白名单，空列表表示允许全部
+
+  # 模型配置（覆盖全局 default）
+  model: "Kimi-API"
+  temperature: 0.3
+  max_tokens: 1024
+
+  # 工具黑白名单
+  tools:
+    allow: ["detect_pii", "analyze_image", "extract_entities"]
+    deny: ["mask_pii", "write_file"]
+
+  # 输出格式约束
+  output_schema:
+    type: "entity_list"
+    required: ["entities"]
+
+  # 输入依赖（用于工作流节点间数据校验）
+  input_requires: ["entity_list"]
+```
+
+**修改指导：**
+- 新增 Agent：在 `config/agents/` 下新建 `<agent_id>.yaml`，填写上述结构。
+- 限定 Skill：通过 `skills_allow` 白名单控制该 Agent 只能使用指定 Skill。
+- 限定 Tool：通过 `tools.allow` / `tools.deny` 控制可用工具。
+- 更换模型：修改 `model` 为 `config/default.yaml` 中 `models.list` 的某个 `name`。
+
+---
+
+### 4. 工作流配置：`config/workflows/<workflow_name>.yaml`
+
+纯配置驱动的工作流定义，被 LangGraph 编译执行。
+
+```yaml
+workflow:
+  name: "pii"
+  description: "敏感信息检测与脱敏完整流程"
+  state_type: "DeIdentificationState"    # 状态类名称
+  context_type: "AgentContext"           # 上下文类名称
+  entry_node: "input"
+  exit_node: "output"
+
+  compilation:
+    debug: False
+
+  nodes:
+    - id: "input"
+      type: "entry"                      # entry | process | agent | exit
+      handler: "agent_dispatcher.nodes.pii_nodes:input_node"
+      description: "初始化状态"
+
+    - id: "detect"
+      type: "agent"
+      handler: "agent_dispatcher.nodes.pii_nodes:detect_node"
+      description: "检测敏感信息"
+      on_error: "audit"                   # 出错时跳转节点
+
+    - id: "validate_detect"
+      type: "process"
+      handler: "agent_dispatcher.nodes.pii_nodes:validate_detect_node"
+      description: "校验检测结果"
+
+    - id: "transform"
+      type: "agent"
+      handler: "agent_dispatcher.nodes.pii_nodes:transform_node"
+      description: "执行脱敏"
+      on_error: "audit"
+
+    - id: "output"
+      type: "exit"
+      handler: "agent_dispatcher.nodes.pii_nodes:output_node"
+      description: "输出结果"
+
+  edges:
+    - from: "START"
+      to: "input"
+
+    - from: "input"
+      to: "detect"
+
+    - from: "detect"
+      to: "validate_detect"
+
+    # 分支边：targets + condition
+    - from: "validate_detect"
+      targets: ["transform", "audit"]
+      condition: "agent_dispatcher.nodes.pii_nodes:route_after_validate_detect"
+
+    - from: "transform"
+      to: "validate_transform"
+
+    - from: "validate_transform"
+      targets: ["audit", "transform"]
+      condition: "agent_dispatcher.nodes.pii_nodes:route_after_validate_transform"
+
+    - from: "audit"
+      to: "output"
+
+    - from: "output"
+      to: "END"
+```
+
+**节点类型说明：**
+
+| 类型 | 说明 |
+|------|------|
+| `entry` | 工作流入口，初始化状态 |
+| `process` | 普通处理节点，执行同步/异步逻辑 |
+| `agent` | 调用 AgentRuntime 执行 Agent |
+| `exit` | 工作流出口，整理输出结果 |
+
+**边类型说明：**
+
+- **普通边**：`from` → `to`，单一路径
+- **分支边**：`from` → `targets`（数组）+ `condition`，由条件函数决定下一步跳到哪个节点
+
+**修改指导：**
+- 新增工作流：复制现有模板，修改 `name`、`nodes`、`edges`；在 `config/dispatcher.yaml` 中注册。
+- 新增节点：在 `nodes` 数组追加条目，确保 `id` 唯一；在 `edges` 中连接该节点。
+- 添加分支：将 `to` 改为 `targets`（数组），并指定 `condition`（需在 `dispatcher.yaml` 中注册）。
+- 错误兜底：为关键节点设置 `on_error`，指向审计或降级处理节点。
+
+---
+
+### 5. Skill 配置：`skills/<skill_name>/SKILL.md`
+
+基于 OpenClaw 的声明式 Skill 定义，采用 **YAML Frontmatter + Markdown** 格式。
+
+```yaml
+---
+name: pii-detector
+description: |
+  PII检测技能。识别文本中的个人敏感信息。
+  
+  触发条件：用户需要识别文本中的个人信息时。
+  
+  执行：调用detect_pii工具，返回PII标记列表。
+category: skill
+metadata:
+  version: "2.0.0"
+  author: "system"
+  tags: ["pii", "privacy", "detection"]
+  tools: ["detect_pii"]
+---
+
+## 输入
+- text: string - 待检测文本
+
+## 输出
+```json
+{
+  "markers": [
+    {
+      "type": "phone|id_card|name|email|bank_card|address",
+      "value": "原始值",
+      "position": [start, end],
+      "confidence": 0.95
+    }
+  ]
+}
+```
+
+## 执行步骤
+1. 重新读取用户输入的文本，将敏感数据按要求做成 markers
+2. 输出 markers 列表
+
+## 完成标准
+- [ ] 所有PII类型已识别
+- [ ] 每个 marker 包含 type/value/position/confidence
+```
+
+**Frontmatter 字段规范：**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `name` | string | 是 | Skill 唯一标识，建议小写+连字符 |
+| `description` | string | 是 | Skill 功能描述与触发条件（支持多行 `\|`) |
+| `category` | string | 是 | 固定为 `skill` |
+| `metadata.version` | string | 是 | 语义化版本号 |
+| `metadata.author` | string | 否 | 作者标识 |
+| `metadata.tags` | array | 否 | 搜索与分类标签 |
+| `metadata.tools` | array | 否 | 该 Skill 依赖的工具列表 |
+
+**修改指导：**
+- 新增 Skill：在 `skills/` 下新建 `<skill_name>/SKILL.md`，按上述格式编写 Frontmatter 和 Markdown 说明。
+- 关联工具：在 `metadata.tools` 中列出所需工具名称，确保工具已在 `agent_runtime/tools/` 中注册。
+- 限定 Agent 使用：到对应 `config/agents/<agent>.yaml` 中，将 Skill 名加入 `skills_allow` 白名单。
+- 无需重启：Skill 由 `SkillsLoader` 自动扫描加载（具体取决于运行时的加载策略）。
+
+---
+
+### 配置修改快速参考
+
+| 需求 | 操作位置 | 关键字段 |
+|------|---------|---------|
+| 修改服务端口 | `config/default.yaml` | `server.port` |
+| 切换默认模型 | `config/default.yaml` | `models.default` |
+| 新增本地模型 | `config/default.yaml` | `models.list` |
+| 调整生成温度 | `config/default.yaml` | `generation.temperature` |
+| 新增 Agent | `config/agents/<id>.yaml` | 新建文件，填写 `agent.id` |
+| Agent 换模型 | `config/agents/<id>.yaml` | `agent.model` |
+| 新增工作流 | `config/workflows/<name>.yaml` + `config/dispatcher.yaml` | 新建工作流文件并在 `dispatcher.workflows` 注册 |
+| 新增工作流节点 | `config/workflows/<name>.yaml` | `nodes` / `edges` |
+| 新增 Skill | `skills/<name>/SKILL.md` | 按 Frontmatter 规范创建 |
+| 调整持久化策略 | `config/default.yaml` | `checkpoint.storage_type` |
 
 ## 项目结构
 

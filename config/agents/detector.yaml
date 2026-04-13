@@ -26,7 +26,7 @@ agent:
   skills_allow: ["pii-detector"]
 
   # Model configuration
-  model: "Qwen3-API"
+  model: "Kimi-API"
   temperature: 0.3  # Low temperature for detection, more precise
   max_tokens: 1024
 

@@ -45,15 +45,12 @@ class SkillsRegistry:
             加载的 skill 数量
         """
         self._load_paths = paths
-        print(f"[SkillsRegistry] Loading skills from paths: {paths}")
 
         # 加载所有 skills
         skills = self.loader.load(paths)
-        print(f"[SkillsRegistry] Raw skills loaded: {len(skills)}, names={[s.name for s in skills]}")
 
         # 应用 gating 规则
         filtered_skills = self.gating.filter_skills(skills, self.gating_context)
-        print(f"[SkillsRegistry] After gating: {len(filtered_skills)}, names={[s.name for s in filtered_skills]}")
 
         # 存储到注册表
         self._skills = {s.name: s for s in filtered_skills}

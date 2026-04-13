@@ -32,8 +32,9 @@ class WorkflowNode:
 class WorkflowEdge:
     """工作流边配置"""
     from_node: str
-    to_node: str
+    to_node: Optional[str] = None
     condition: Optional[str] = None
+    targets: Optional[List[str]] = None
 
 
 @dataclass
@@ -42,10 +43,12 @@ class WorkflowConfig:
     name: str
     description: str
     state_type: str
+    context_type: str
     nodes: List[WorkflowNode]
     edges: List[WorkflowEdge]
     entry_node: str = "input"
     exit_node: str = "output"
+    compilation: Dict[str, Any] = field(default_factory=dict)
 
 
 class WorkflowLoader:
@@ -109,18 +112,21 @@ class WorkflowLoader:
         for edge_data in wf.get("edges", []):
             edges.append(WorkflowEdge(
                 from_node=edge_data["from"],
-                to_node=edge_data["to"],
+                to_node=edge_data.get("to"),
                 condition=edge_data.get("condition"),
+                targets=edge_data.get("targets"),
             ))
         
         return WorkflowConfig(
             name=wf["name"],
             description=wf.get("description", ""),
             state_type=wf.get("state_type", "AgentGraphState"),
+            context_type=wf.get("context_type", "AgentContext"),
             nodes=nodes,
             edges=edges,
             entry_node=wf.get("entry_node", "input"),
             exit_node=wf.get("exit_node", "output"),
+            compilation=wf.get("compilation", {}),
         )
     
     def list_workflows(self) -> List[str]:

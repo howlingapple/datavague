@@ -120,14 +120,11 @@ class ToolExecutor:
             工具调用结果
         """
         start_time = time.time()
-        print(f"[ToolExecutor] Executing tool: {call.name}, arguments={call.arguments}")
-        print(f"[ToolExecutor] Registry tool names: {self.registry.get_tool_names()[:20]}")
 
         # 获取工具
         tool = self.registry.get_tool(call.name)
 
         if not tool:
-            print(f"[ToolExecutor] Tool not found: {call.name}")
             result = ToolResult.error_result(f"Tool not found: {call.name}")
             return ToolCallResult(
                 call=call,
@@ -138,7 +135,6 @@ class ToolExecutor:
         # 验证参数
         validation_error = tool.validate_arguments(call.arguments)
         if validation_error:
-            print(f"[ToolExecutor] Validation error for {call.name}: {validation_error}")
             result = ToolResult.error_result(validation_error)
             return ToolCallResult(
                 call=call,
@@ -149,9 +145,7 @@ class ToolExecutor:
         # 执行工具
         try:
             result = await tool.execute(call.arguments)
-            print(f"[ToolExecutor] Tool {call.name} executed successfully, success={result.success}, metadata={result.metadata}")
         except Exception as e:
-            print(f"[ToolExecutor] Tool {call.name} execution failed: {e}")
             result = ToolResult.error_result(f"Tool execution failed: {str(e)}")
 
         execution_time = (time.time() - start_time) * 1000

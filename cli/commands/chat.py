@@ -180,27 +180,20 @@ class ChatCommand:
         self.console.print(f"{Colors.DIM}[处理中...]{Colors.RESET}")
         
         try:
-            print(f"[DEBUG] _send_message: mode={mode}, agent_id={self.current_agent_id}, session_id={self.current_session_id}")
-            
             if mode == "bridge":
-                print(f"[DEBUG] 调用 BridgeClient.chat()")
                 response = await self.client.chat(
                     message, 
                     agent_id=self.current_agent_id,
                     session_id=self.current_session_id
                 )
             else:
-                print(f"[DEBUG] 调用 RuntimeClient.chat()")
                 response = await self.client.chat(
                     message, 
                     session_id=self.current_session_id
                 )
             
-            print(f"[DEBUG] 收到响应: success={response.get('success')}, content_len={len(response.get('content', ''))}")
-            
             if response.get("success"):
                 content = response.get("content", "")
-                print(f"[DEBUG] 显示助手回复: {content[:100]}...")
                 self.console.assistant(content)
                 
                 # 更新会话ID

@@ -21,16 +21,16 @@ from .graph_handlers import (
     AgentRequest,
     AgentIdentity,
     ErrorCodes,
-    error_shape
+    error_shape,
 )
 
-# WorkflowState 从 workflow_engine 导入
-from .workflow_engine import WorkflowState
+# 统一状态模型
+from .models import WorkflowState, DeIdentificationState
 
 # 兼容旧版导入
 AgentHandlers = GraphAgentHandlers
 
-# PII 处理流水线（新架构）
+# PII 处理流水线
 from .pii_pipeline import (
     build_pii_pipeline,
     process_pii,
@@ -38,48 +38,41 @@ from .pii_pipeline import (
     get_session_status,
     get_session_history,
     resume_session,
-    DeIdentificationState,
-    PIIPipelineNodes,
-    AgentRuntimeManager,
     route_after_validate_detect,
     route_after_validate_transform,
 )
 
 # 工作流构建器
-from .workflow_builder import (
-    WorkflowBuilder,
-    build_workflow,
-    HandlerRegistry,
-    WorkflowConfig,
-    NodeConfig,
-    EdgeConfig,
-)
+from .graph_builder import GraphBuilder, build_workflow
 
 __all__ = [
     # 注册中心
     "AgentRegistry",
     "AgentInfo",
     "AgentStatus",
-    
+
     # Session
     "SessionManager",
     "SessionEntry",
-    
+
     # 通道
     "MessageChannel",
     "ChannelRouter",
     "DeliveryPlan",
-    
+
     # Handlers (LangGraph 版本)
     "GraphAgentHandlers",
-    "AgentHandlers",  # 兼容旧版
+    "AgentHandlers",
     "AgentGraphOrchestrator",
-    "WorkflowState",  # 替代 AgentGraphState
     "AgentRequest",
     "AgentIdentity",
     "ErrorCodes",
     "error_shape",
-    
+
+    # 状态模型
+    "WorkflowState",
+    "DeIdentificationState",
+
     # PII 处理流水线
     "build_pii_pipeline",
     "process_pii",
@@ -87,17 +80,10 @@ __all__ = [
     "get_session_status",
     "get_session_history",
     "resume_session",
-    "DeIdentificationState",
-    "PIIPipelineNodes",
-    "AgentRuntimeManager",
     "route_after_validate_detect",
     "route_after_validate_transform",
-    
+
     # 工作流构建器
-    "WorkflowBuilder",
+    "GraphBuilder",
     "build_workflow",
-    "HandlerRegistry",
-    "WorkflowConfig",
-    "NodeConfig",
-    "EdgeConfig",
 ]

@@ -28,7 +28,7 @@ agent:
   skills_allow: ["pii-masker"]
 
   # Model configuration
-  model: "Qwen3-API"
+  model: "Kimi-API"
   temperature: 0.7
   max_tokens: 2048
 

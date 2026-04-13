@@ -50,7 +50,7 @@ class ModelBackend(ABC):
     def stream_generate(
         self,
         messages: List[Dict[str, str]],
-        max_new_tokens: int = 512,
+        max_new_tokens: int = 1024,
         temperature: float = 0.7,
         top_p: float = 0.9,
         **kwargs,

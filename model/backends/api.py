@@ -50,6 +50,9 @@ class APIModelBackend(ModelBackend):
             stream=False,
             extra_body=self._get_extra_body(),
         )
+        if not response.choices:
+            print(f"[APIModelBackend] Warning: Empty response from API")
+            return ""
         return response.choices[0].message.content or ""
 
     def stream_generate(

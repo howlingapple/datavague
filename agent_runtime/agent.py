@@ -15,6 +15,7 @@ from datetime import datetime
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from model.backends.base import ModelBackend
+from utils import log_state_machine, log_model_prompt, log_model_response
 
 from .prompt.builder import SystemPromptBuilder, PromptConfig, PromptMode
 from .memory.manager import MemoryManager
@@ -113,7 +114,7 @@ class AgentRuntime:
         if config.enable_skills and config.skills_dirs:
             self._load_skills()
 
-        print(f"[AgentRuntime] 初始化完成: agent_id={self.agent_id}, session_id={self.session_id}")
+        pass
 
     def _init_prompt_builder(self):
         """初始化提示词构建器"""
@@ -146,41 +147,28 @@ class AgentRuntime:
 
         # 加载 skills
         count = self.skills_registry.load(self.config.skills_dirs)
-        print(f"[AgentRuntime] 从目录加载了 {count} 个 skills")
 
         # 应用白名单过滤（防止多 agent 访问全部 skill）
         if self.config.skills_allow:
             allowed = set(self.config.skills_allow)
-            before = len(self.skills_registry._skills)
-            before_names = list(self.skills_registry._skills.keys())
             self.skills_registry._skills = {
                 k: v for k, v in self.skills_registry._skills.items() if k in allowed
             }
-            after = len(self.skills_registry._skills)
-            after_names = list(self.skills_registry._skills.keys())
-            print(f"[AgentRuntime] 白名单过滤: allowed={list(allowed)}")
-            print(f"[AgentRuntime] 白名单过滤前: {before_names}")
-            print(f"[AgentRuntime] 白名单过滤后: {after_names}")
-            print(f"[AgentRuntime] 白名单过滤后: {after}/{before} 个 skills")
             # 清除缓存的快照，因为 _skills 已变更
             self.skills_registry._snapshot = None
 
         # 更新提示词构建器的 skills
         skills_snapshot = self.skills_registry.get_snapshot()
-        print(f"[AgentRuntime] Skills snapshot prompt section length={len(skills_snapshot.prompt_section) if skills_snapshot else 0}")
         self.prompt_builder.set_skills_snapshot(skills_snapshot)
 
         # 注册 load_skill 元工具到当前 agent 的工具注册表
         if self.config.enable_tools and self.skills_registry.get_skill_names():
-            print(f"[AgentRuntime] 注册 load_skill 元工具到当前 agent 的 ToolRegistry")
             self.tool_executor.registry.register_factory(
                 "load_skill",
                 lambda ctx: LoadSkillTool(self.skills_registry, ctx),
             )
             # 更新提示词构建器中的工具定义（包含 load_skill）
             self._rebuild_tooling_section()
-        else:
-            print(f"[AgentRuntime] 跳过 load_skill 注册: enable_tools={self.config.enable_tools}, skills={self.skills_registry.get_skill_names()}")
 
     def _rebuild_tooling_section(self):
         """重新构建 tooling section（在 skills 加载后调用）"""
@@ -190,7 +178,6 @@ class AgentRuntime:
         self.prompt_builder.config.available_tools = tools
         from .prompt.sections import ToolingSection
         self.prompt_builder._sections["tooling"] = ToolingSection(tools)
-        print(f"[AgentRuntime] Rebuilt tooling section with tools: {[t.get('name') for t in tools]}")
 
     def _ensure_model_loaded(self):
         """
@@ -202,7 +189,6 @@ class AgentRuntime:
 
         # 正在加载中，等待（防止并发重复加载）
         if self._model_loading:
-            print(f"[AgentRuntime] 等待模型加载完成...")
             import time
             while self._model_loading and self._model_client is None:
                 time.sleep(0.1)
@@ -213,18 +199,15 @@ class AgentRuntime:
         try:
             # 1. 尝试使用预加载的后端
             if self._external_backend is not None:
-                print(f"[AgentRuntime] 使用预加载的模型后端")
                 self._model_client = ModelClient(self._external_backend)
                 return
 
             # 2. 通过工厂按配置名称加载
             model_name = self.config.model
-            print(f"[AgentRuntime] 通过工厂加载模型: {model_name}")
 
             from model.preloader import ModelPreloader
             backend = ModelPreloader.get_or_load_model(model_name)
             self._model_client = ModelClient(backend)
-            print(f"[AgentRuntime] 模型后端加载完成")
 
         finally:
             self._model_loading = False
@@ -240,6 +223,7 @@ class AgentRuntime:
         message: str,
         mode: PromptMode = PromptMode.FULL,
         execute_tools: bool = True,
+        context: Optional[Any] = None,
     ) -> AgentResponse:
         """
         运行 Agent
@@ -252,6 +236,17 @@ class AgentRuntime:
         Returns:
             AgentResponse 响应
         """
+        # 将外部 runtime context 提前透传给工具执行器
+        if context is not None:
+            from .tools.base import ToolContext
+            self.tool_executor.registry.set_context(
+                ToolContext(
+                    agent_id=self.agent_id,
+                    session_id=self.session_id,
+                    custom={"runtime_context": context},
+                )
+            )
+
         # 1. 构建系统提示词
         system_prompt = self.prompt_builder.build(mode)
 
@@ -263,67 +258,59 @@ class AgentRuntime:
         )
 
         # 3. 调用模型生成（Round 1）
+        print(f"\n[Agent:{self.agent_id}] ====== Prompt ======")
+        print(system_prompt[:1000] if len(system_prompt) > 1000 else system_prompt)
+        print("=" * 40)
+        
         gen_result = await self.model_client.generate(
             messages=chat_history,
             max_tokens=self.config.max_tokens,
             temperature=self.config.temperature,
             top_p=self.config.top_p,
         )
-        print(f"[AgentRuntime] Round 1 模型生成完成: content={gen_result.content[:50] if gen_result.content else 'EMPTY'}...")
+        
+        print(f"\n[Agent:{self.agent_id}] ====== Response ======")
+        print(gen_result.content[:1000] if len(gen_result.content) > 1000 else gen_result.content)
+        print("=" * 40)
 
         # 4. 提取并执行工具调用
         tool_results = []
 
         if execute_tools and self.config.enable_tools:
-            print(f"[AgentRuntime] 开始处理工具调用, enable_tools={self.config.enable_tools}")
-            print(f"[AgentRuntime] Round 1 tool_calls from model: {gen_result.tool_calls}")
             # 优先使用模型已解析的 tool_calls；如果没有再从内容中解析
             if gen_result.tool_calls:
                 calls = [ToolCall.from_dict(tc) for tc in gen_result.tool_calls]
-                print(f"[AgentRuntime] 解析到 {len(calls)} 个 tool calls: {[c.name for c in calls]}")
                 tool_results = await self.tool_executor.execute_all(calls)
             else:
-                print(f"[AgentRuntime] 尝试从文本解析工具调用: content={gen_result.content[:100] if gen_result.content else 'EMPTY'}...")
                 tool_results = await self.tool_executor.execute_from_text(gen_result.content)
-
-            print(f"[AgentRuntime] 工具执行结果数量: {len(tool_results)}")
-            for r in tool_results:
-                print(f"[AgentRuntime] 工具结果: name={r.call.name}, success={r.result.success}, metadata={r.result.metadata}")
 
             # 检查是否纯 skill 激活（只有 load_skill，没有其他业务工具）
             skill_activations = [r for r in tool_results
                                  if r.call.name == "load_skill"
                                  and r.result.metadata.get("_skill_activated")]
-            print(f"[AgentRuntime] skill_activations={len(skill_activations)}, total_tool_results={len(tool_results)}")
 
             if skill_activations and len(skill_activations) == len(tool_results):
                 # Round 2：重新构建提示词，包含 skill 和用户输入，临时增强 system prompt，重新调用模型
-                print(f"[AgentRuntime] Skill activation detected: {[r.call.arguments.get('name') for r in skill_activations]}")
                 chat_history_round2 = self._build_skill_enhanced_history(
                     chat_history, gen_result.content, tool_results, skill_activations, message
                 )
-                # DEBUG: 打印 Round 2 的输入
-                print(f"[AgentRuntime] Round 2 输入 messages:")
-                for i, msg in enumerate(chat_history_round2):
-                    content_preview = msg.get('content', '')[:200] if msg.get('content') else 'EMPTY'
-                    print(f"  [{i}] role={msg.get('role')}, content={content_preview}...")
-                # DEBUG: 打印完整的 system prompt
-                print(f"[AgentRuntime] Round 2 完整 system prompt:")
-                print(f"{'='*50}")
-                print(chat_history_round2[0].get('content', 'EMPTY') if chat_history_round2 else 'NO SYSTEM PROMPT')
-                print(f"{'='*50}")
+                # 输出 Round 2 的完整 prompt
+                if chat_history_round2:
+                    round2_system = chat_history_round2[0].get("content", "")
+                    print(f"\n[Agent:{self.agent_id}] ====== Round 2 Prompt ======")
+                    print(round2_system[:1000] if len(round2_system) > 1000 else round2_system)
+                    print("=" * 40)
                 gen_result = await self.model_client.generate(
                     messages=chat_history_round2,
                     max_tokens=self.config.max_tokens,
                     temperature=self.config.temperature,
                     top_p=self.config.top_p,
                 )
-                print(f"[AgentRuntime] Round 2 模型生成完成: content={gen_result.content[:50] if gen_result.content else 'EMPTY'}...")
-                print(f"[AgentRuntime] Round 2 完整响应: {gen_result.content!r}")
-                print(f"[AgentRuntime] Round 2 tool_calls: {gen_result.tool_calls}")
+                print(f"\n[Agent:{self.agent_id}] ====== Round 2 Response ======")
+                print(gen_result.content[:1000] if len(gen_result.content) > 1000 else gen_result.content)
+                print("=" * 40)
             elif tool_results:
                 # 正常的工具结果处理流程
-                print(f"[AgentRuntime] 走正常工具结果处理流程")
                 final_response = await self._get_final_response(
                     chat_history, gen_result.content, tool_results
                 )
@@ -334,7 +321,6 @@ class AgentRuntime:
         self.memory_manager.add_assistant_message(gen_result.content)
 
         # 6. 返回响应
-        print(f"[AgentRuntime] 返回响应: content={gen_result.content[:50] if gen_result.content else 'EMPTY'}...")
         return AgentResponse(
             content=gen_result.content,
             tool_calls=[r.call.to_dict() for r in tool_results],
@@ -374,7 +360,6 @@ class AgentRuntime:
             lines.append("")
             lines.append(meta['_skill_instructions'])
             lines.append("")
-            print(f"[_build_skill_enhanced_history] Injecting skill: {meta['_skill_name']}, instructions length={len(meta['_skill_instructions'])}")
 
         lines.append("# 当前任务")
         lines.append("Skill 已加载完成，请你：")
@@ -389,8 +374,6 @@ class AgentRuntime:
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
         ]
-
-        print(f"[_build_skill_enhanced_history] Rebuilt prompt, system_len={len(system_prompt)}, user_len={len(user_message)}")
 
         return history
 
@@ -476,7 +459,6 @@ class AgentRuntime:
         skills_snapshot = self.skills_registry.get_snapshot()
         self.prompt_builder.set_skills_snapshot(skills_snapshot)
 
-        print(f"[AgentRuntime] 重新加载了 {count} 个 skills")
         return count
 
     def get_skills(self) -> List[str]:

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**DataVague** is an intelligent data processing service based on Qwen3.5-0.8B, designed for Personal Information (PII) de-identification following Chinese national standard GB/T 37964-2019.
+**DataVague** 是一个基于 Qwen3.5-0.8B 的智能数据处理服务，采用分层架构设计。项目专注于个人信息去标识化（PII De-identification），遵循中国国家标准 GB/T 37964-2019。
 
 ### Key Characteristics
 
@@ -10,7 +10,7 @@
 - **Runtime**: Pure CPU environment (no GPU required)
 - **Architecture**: Layered design with Gateway, Agent Dispatcher (LangGraph), Agent Runtime, and Skills
 - **Language**: Chinese (项目使用中文注释和文档)
-- **Domain Focus**: Personal Information De-identification (PII masking)
+- **Domain Focus**: Personal Information De-identification (PII masking following Chinese national standards GB/T 37964-2019)
 
 ## Technology Stack
 
@@ -27,158 +27,114 @@
 
 ### Dependencies
 
-Key packages (defined in `docs/requirements.txt`):
-- `fastapi>=0.135.0` - Web framework
-- `uvicorn>=0.41.0` - ASGI server
-- `transformers>=5.3.0` - Model loading and inference
-- `torch>=2.10.0` - Deep learning framework
-- `pydantic>=2.12.0` - Data validation
-- `pyyaml>=6.0.0` - YAML parsing
-- `langgraph>=1.1.0` - Agent workflow orchestration
-- `langchain-core>=1.2.0` - LangChain core components
+Key packages (installed in `venv/`):
+- `fastapi` - Web framework
+- `uvicorn` - ASGI server
+- `transformers` - Model loading and inference
+- `torch` - Deep learning framework
+- `pydantic` - Data validation
+- `pyyaml` - YAML parsing
+- `langgraph` - Agent workflow orchestration
+- `modelscope` - Model download (optional, for `download_model.py`)
 
-## Project Structure
+## Project Structure (v2.0 - Restructured)
 
 ```
-datavague/
-├── api/                      # API入口层
-│   ├── server.py             # FastAPI主服务
-│   ├── startup.py            # 启动脚本
-│   └── __init__.py
+qwen3.5/
+├── datavague/                    # 核心代码目录 (新)
+│   ├── docs/                     # 文档目录
+│   │   ├── AGENTS.md             # AI agent guide (this file)
+│   │   └── architecture.md       # 架构说明
+│   │
+│   ├── api/                      # API入口层
+│   │   ├── __init__.py
+│   │   ├── server.py             # FastAPI server
+│   │   └── startup.py            # Startup script
+│   │
+│   ├── cli/                      # 命令行工具
+│   │   ├── __init__.py
+│   │   └── main.py               # CLI入口
+│   │
+│   ├── bridge/                   # 桥接层
+│   │   ├── __init__.py
+│   │   └── gateway_agent.py      # Gateway ↔ Dispatcher bridge
+│   │
+│   ├── gateway/                  # 网关层
+│   │   ├── __init__.py           # Gateway exports
+│   │   ├── server.py             # Gateway server main entry
+│   │   ├── router.py             # Request routing system
+│   │   ├── hooks/                # Hooks handlers
+│   │   │   ├── handler.py        # Hooks request handler
+│   │   │   └── dedupe.py         # Deduplication cache
+│   │   ├── auth/                 # Authentication
+│   │   │   └── rate_limit.py     # Rate limiting
+│   │   └── probes/               # Health checks
+│   │       └── health.py         # Health check endpoints
+│   │
+│   ├── agent_dispatcher/         # Agent调度层 (LangGraph)
+│   │   ├── __init__.py           # Package exports
+│   │   ├── graph_handlers.py     # LangGraph Agent Handlers
+│   │   ├── registry.py           # Agent registry
+│   │   ├── session.py            # Session management
+│   │   ├── channels.py           # Message channel routing
+│   │   ├── selector.py           # Agent selector
+│   │   ├── health.py             # Agent health checks
+│   │   ├── handlers.py           # Legacy handlers (deprecated)
+│   │   └── runtime_bridge.py     # Bridge to Agent Runtime
+│   │
+│   ├── agent_runtime/            # Agent运行时层
+│   │   ├── __init__.py           # Package exports
+│   │   ├── agent.py              # AgentRuntime main class
+│   │   ├── dispatcher.py         # Runtime dispatcher
+│   │   ├── prompt/               # Prompt building
+│   │   │   ├── builder.py        # System prompt builder
+│   │   │   └── sections.py       # Prompt sections
+│   │   ├── memory/               # Memory management
+│   │   │   ├── manager.py        # Memory manager
+│   │   │   └── store.py          # Memory store
+│   │   ├── model/                # Model client
+│   │   │   └── client.py         # Model client
+│   │   ├── skills/               # Skills module (OpenClaw-style)
+│   │   │   ├── parser.py         # SKILL.md parser
+│   │   │   ├── loader.py         # Skills loader
+│   │   │   ├── gating.py         # Gating engine
+│   │   │   ├── snapshot.py       # Skills snapshot
+│   │   │   └── registry.py       # Skills registry
+│   │   └── tools/                # Tools module
+│   │       ├── base.py           # Tool base classes
+│   │       ├── factory.py        # Tool factory
+│   │       ├── registry.py       # Tool registry
+│   │       └── executor.py       # Tool executor
+│   │
+│   ├── skills/                   # Skills层 (OpenClaw-style)
+│   │   ├── pii-detector/
+│   │   │   └── SKILL.md          # PII detection skill definition
+│   │   ├── pii-masker/
+│   │   │   └── SKILL.md          # PII masking skill definition
+│   │   ├── calculator/
+│   │   │   └── SKILL.md          # Calculator skill definition
+│   │   └── README.md             # Skills documentation
+│   │
+│   ├── model/                    # 模型层
+│   │   ├── __init__.py
+│   │   └── manager.py            # Model manager (from model_manager.py)
+│   │
+│   ├── config/                   # 配置中心
+│   │   ├── __init__.py
+│   │   ├── loader.py             # Config loader
+│   │   └── default.yaml          # Default config (from config.yaml)
+│   │
+│   └── tests/                    # 统一测试目录
+│       ├── unit/                 # 单元测试
+│       │   └── test_skills.py    # Skills模块测试
+│       ├── integration/          # 集成测试
+│       └── conftest.py           # Pytest配置
 │
-├── bridge/                   # 桥接层
-│   ├── gateway_agent.py      # Gateway ↔ Dispatcher桥接
-│   └── __init__.py
-│
-├── gateway/                  # 网关层
-│   ├── server.py             # 网关服务器主入口
-│   ├── router.py             # 请求路由
-│   ├── auth/                 # 认证限流
-│   │   ├── rate_limit.py     # 速率限制
-│   │   └── __init__.py
-│   ├── hooks/                # Hooks处理
-│   │   ├── handler.py        # Hooks请求处理器
-│   │   ├── dedupe.py         # 去重缓存
-│   │   └── __init__.py
-│   ├── probes/               # 健康检查
-│   │   ├── health.py         # 健康检查端点
-│   │   └── __init__.py
-│   └── __init__.py
-│
-├── agent_dispatcher/         # Agent调度层 (LangGraph)
-│   ├── graph_handlers.py     # LangGraph处理器
-│   ├── registry.py           # Agent注册表
-│   ├── session.py            # 会话管理
-│   ├── runtime_bridge.py     # Runtime桥接
-│   ├── channels.py           # 消息通道路由
-│   ├── selector.py           # Agent选择器
-│   ├── health.py             # Agent健康检查
-│   └── __init__.py
-│
-├── agent_runtime/            # Agent运行时层
-│   ├── agent.py              # AgentRuntime主类
-│   ├── dispatcher.py         # Runtime调度器
-│   ├── prompt/               # 提示词构建
-│   │   ├── builder.py        # 系统提示词构建器
-│   │   ├── sections.py       # 提示词章节
-│   │   └── __init__.py
-│   ├── memory/               # 记忆管理
-│   │   ├── manager.py        # 记忆管理器
-│   │   ├── store.py          # 记忆存储
-│   │   └── __init__.py
-│   ├── model/                # 模型客户端
-│   │   ├── client.py         # 模型客户端
-│   │   └── __init__.py
-│   ├── skills/               # Skills模块 (OpenClaw-style)
-│   │   ├── parser.py         # SKILL.md解析器
-│   │   ├── loader.py         # Skills加载器
-│   │   ├── gating.py         # Gating引擎
-│   │   ├── snapshot.py       # Skills快照
-│   │   ├── registry.py       # Skills注册表
-│   │   └── __init__.py
-│   ├── tools/                # 工具模块
-│   │   ├── base.py           # 工具基类
-│   │   ├── factory.py        # 工具工厂
-│   │   ├── registry.py       # 工具注册表
-│   │   ├── executor.py       # 工具执行器
-│   │   └── __init__.py
-│   └── __init__.py
-│
-├── skills/                   # Skills定义目录
-│   ├── pii-detector/         # PII识别Skill
-│   │   └── SKILL.md
-│   ├── pii-masker/           # PII脱敏Skill
-│   │   └── SKILL.md
-│   └── calculator/           # 计算器Skill
-│       └── SKILL.md
-│
-├── model/                    # 模型层
-│   ├── manager.py            # 模型管理器 (单例模式)
-│   └── __init__.py
-│
-├── config/                   # 配置中心
-│   ├── loader.py             # 配置加载器
-│   ├── default.yaml          # 默认配置
-│   └── __init__.py
-│
-├── cli/                      # 命令行工具
-│   ├── main.py               # CLI主入口
-│   ├── __main__.py           # CLI模块入口
-│   ├── commands/             # 命令实现
-│   │   ├── chat.py           # 交互式对话
-│   │   ├── run.py            # 单次执行
-│   │   ├── skill.py          # Skill管理
-│   │   ├── session.py        # 会话管理
-│   │   ├── config.py         # 配置管理
-│   │   └── __init__.py
-│   ├── core/                 # 核心功能
-│   │   ├── bridge_client.py  # Bridge客户端
-│   │   ├── bridge_client_abc.py  # Bridge客户端抽象
-│   │   ├── bridge_client_stub.py # Bridge客户端存根
-│   │   ├── runtime_client.py # Runtime客户端
-│   │   ├── history.py        # 历史记录
-│   │   └── __init__.py
-│   ├── utils/                # 工具函数
-│   │   ├── console.py        # 控制台输出
-│   │   ├── validators.py     # 输入验证
-│   │   └── __init__.py
-│   └── __init__.py
-│
-├── tests/                    # 测试目录
-│   ├── unit/                 # 单元测试
-│   │   ├── test_skills.py    # Skills模块测试
-│   │   ├── test_api.py       # API测试
-│   │   ├── agent_dispatcher/ # Agent调度层测试
-│   │   │   ├── run_all_tests.py
-│   │   │   ├── test_channels.py
-│   │   │   ├── test_graph_handlers.py
-│   │   │   ├── test_registry.py
-│   │   │   ├── test_runtime_bridge.py
-│   │   │   ├── test_selector.py
-│   │   │   └── test_session.py
-│   │   ├── agent_runtime/    # Agent运行时层测试
-│   │   │   ├── run_all_tests.py
-│   │   │   ├── test_agent.py
-│   │   │   ├── test_memory.py
-│   │   │   ├── test_model.py
-│   │   │   ├── test_prompt.py
-│   │   │   ├── test_skills.py
-│   │   │   └── test_tools.py
-│   │   └── gateway/          # 网关层测试
-│   │       ├── run_all_tests.py
-│   │       ├── test_gateway_server.py
-│   │       ├── test_health.py
-│   │       └── test_hooks.py
-│   └── integration/          # 集成测试
-│
-├── docs/                     # 文档目录
-│   ├── README.md             # 项目说明
-│   ├── AGENTS.md             # AI Agent指南
-│   └── requirements.txt      # 依赖列表
-│
-├── test_prompt_assembly.py   # 提示词组装测试
-├── test_prompt_summary.md    # 提示词测试总结
-└── test_skills_parser.py     # Skills解析器测试
+├── venv/                         # Python virtual environment
+├── Qwen3.5-0.8B/                 # Model directory
+├── config.yaml                   # 根目录配置 (兼容旧版)
+├── README.md                     # 项目说明
+└── migrate_to_datavague.py       # 迁移脚本 (一次性使用)
 ```
 
 ## Architecture Layers
@@ -194,10 +150,10 @@ HTTP接口入口层，提供FastAPI应用实例。
 **Usage:**
 ```python
 # 启动服务
-python api/server.py
+python -m datavague.api.server
 
-# 或使用uvicorn
-uvicorn api.server:app --host 0.0.0.0 --port 8003
+# 或使用 uvicorn
+uvicorn datavague.api.server:app --host 0.0.0.0 --port 8003
 ```
 
 ### 2. Gateway Layer (`gateway/`)
@@ -209,11 +165,12 @@ uvicorn api.server:app --host 0.0.0.0 --port 8003
 - `RequestRouter` - 请求路由系统
 - `HooksHandler` - Hooks请求处理
 - `RateLimiter` - 速率限制
+- `DedupeCache` - 去重缓存
 
 **Key Endpoints:**
 - `POST /agent` - Execute agent
-- `POST /agent/identity` - Get agent identity
-- `POST /agent/wait` - Wait for agent completion
+- `POST /agent.identity.get` - Get agent identity
+- `POST /agent.wait` - Wait for agent completion
 - `GET /health` - Health check
 - `GET /ready` - Readiness probe
 
@@ -242,7 +199,7 @@ validate → idempotency → resolve_session → handle_reset → detect_agent �
 
 **Usage Pattern:**
 ```python
-from agent_dispatcher import GraphAgentHandlers, AgentRequest
+from datavague.agent_dispatcher import GraphAgentHandlers, AgentRequest
 
 handlers = GraphAgentHandlers()
 request = AgentRequest(
@@ -266,23 +223,9 @@ Agent执行层，整合提示词组装、记忆管理、模型交互、工具调
 - `ToolRegistry` - 工具注册表
 - `ToolExecutor` - 工具执行器
 
-**Two-Round Execution Flow:**
-
-```
-Round 1 (Skill Loading):
-  System: 基础身份 + 只有 load_skill 工具可用
-  User: 原始输入
-  Assistant: 调用 load_skill(name="pii-detector")
-  
-Round 2 (Skill Execution):
-  System: 身份定义 + 完整 Skill 内容 + 任务指令
-  User: 原始输入
-  Assistant: 直接生成检测结果（纯 prompt 驱动，无需工具）
-```
-
 **Usage Pattern:**
 ```python
-from agent_runtime import AgentRuntime, AgentConfig
+from datavague.agent_runtime import AgentRuntime, AgentConfig
 
 config = AgentConfig(
     agent_id="pii-agent",
@@ -297,7 +240,7 @@ response = await runtime.run("张三的手机号是13812345678")
 
 ### 6. Skills Layer (`skills/`)
 
-基于OpenClaw设计的声明式Skills系统，采用**纯 Prompt 驱动**模式。
+基于OpenClaw设计的声明式Skills系统。
 
 **SKILL.md Format:**
 ```yaml
@@ -308,64 +251,22 @@ description: |
   当需要从文本中识别个人敏感信息时调用此Skill。
 category: skill
 metadata:
-  version: "1.0.0"
-  tags: ["pii", "privacy", "detection"]
-  tools: ["detect_pii"]
+  {
+    "version": "1.0.0",
+    "tags": ["pii", "privacy", "detection"],
+    "tools": ["detect_pii"]
+  }
 ---
 
 # PII Detector Skill
 
-## 输入
-- text: string - 待检测文本
-
-## 输出
-```json
-{
-  "markers": [
-    {
-      "type": "phone|id_card|name|email|bank_card|address",
-      "value": "原始值",
-      "position": [start, end],
-      "confidence": 0.95
-    }
-  ]
-}
-```
-
-## 执行步骤
-1. 接收text参数
-2. 识别所有PII类型
-3. 返回markers列表
-
-## 完成标准
-- [ ] 所有PII类型已识别
-- [ ] 每个marker包含type/value/position/confidence
-- [ ] confidence >= 0.7
-```
-
-**Pure Prompt-Driven Execution:**
-
-Skills 不依赖工具调用，而是通过完整的 prompt 内容指导模型直接生成结果：
-
-```
-Round 2 System Prompt:
-  # 身份定义
-  你是敏感信息检测专家...
-  
-  # 已加载的 Skill
-  ## pii-detector
-  （完整的 SKILL.md 内容，包括输入、输出、执行步骤）
-  
-  # 当前任务
-  Skill 已加载完成，请你：
-  1. 按照上述 Skill 的要求处理用户输入
-  2. 严格遵循 Skill 的输出格式
-  3. 直接给出结果，不需要再调用工具
+## 功能说明
+...
 ```
 
 **Available Skills:**
-- `pii-detector` - PII detection (识别个人敏感信息)
-- `pii-masker` - PII masking (脱敏处理)
+- `pii-detector` - PII detection (AI-driven)
+- `pii-masker` - PII masking (AI-driven)
 - `calculator` - Mathematical expression evaluation
 
 **Skills Module Components (`agent_runtime/skills/`):**
@@ -374,7 +275,6 @@ Round 2 System Prompt:
 - `gating.py` - Filters skills based on environment conditions
 - `snapshot.py` - Builds prompt-friendly skill representations
 - `registry.py` - Manages loaded skills
-- `tool.py` - `LoadSkillTool` for dynamic skill loading
 
 ### 7. Tools Layer (`agent_runtime/tools/`)
 
@@ -388,7 +288,7 @@ Round 2 System Prompt:
 
 **Usage Pattern:**
 ```python
-from agent_runtime.tools import BaseTool, ToolDefinition, ToolParameter
+from datavague.agent_runtime.tools import BaseTool, ToolDefinition, ToolParameter
 
 class MyTool(BaseTool):
     @property
@@ -397,77 +297,142 @@ class MyTool(BaseTool):
             name="my_tool",
             description="My tool description",
             parameters=[
-                ToolParameter(name="input", type="string", required=True)
+                ToolParameter(name="input", type=ToolParameterType.STRING, required=True)
             ]
         )
     
-    async def execute(self, arguments: dict) -> str:
+    async def execute(self, arguments: Dict[str, Any]) -> str:
         return f"Result: {arguments.get('input')}"
 ```
 
 ### 8. Model Layer (`model/`)
 
-模型管理层，支持本地模型和在线API两种模式。
-
-**Supported Backends:**
-
-| Backend | Provider | Use Case |
-|---------|----------|----------|
-| Local | Qwen3.5-0.8B | 本地CPU运行，无需网络 |
-| API | ModelScope / OpenAI-compatible | 在线服务，更高性能 |
+模型管理层，使用单例模式管理Qwen3.5-0.8B。
 
 **Key Features:**
-- **Lazy loading** - 首次请求时加载
-- **Thread-safe singleton** - 本地模型使用单例模式
-- **Dual backend support** - 本地模型 + 在线API
-- **Streaming support** - 支持同步和流式生成
-- **Memory usage tracking** - 内存使用监控
-
-**Configuration:**
-
-```yaml
-# config/default.yaml
-models:
-  list:
-    - name: "Qwen3.5-0.8B"
-      provider: "local"
-      path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
-      device: "cpu"
-      max_length: 2048
-      
-    - name: "Qwen3-API"
-      provider: "api"
-      api_base_url: "https://api-inference.modelscope.cn/v1"
-      api_key: "your-api-key"
-      api_model_id: "Qwen/Qwen3-8B"
-      enable_thinking: false
-```
-
-**Usage Pattern:**
-
-```python
-from model.preloader import ModelPreloader
-
-# 通过配置名称加载模型
-backend = ModelPreloader.get_or_load_model("Qwen3-API")
-
-# 同步生成
-response = backend.generate("你好")
-
-# 流式生成
-for chunk in backend.stream_generate("你好"):
-    print(chunk, end="")
-```
+- Lazy loading (loaded on first request)
+- Thread-safe singleton
+- Supports both sync and streaming generation
+- Memory usage tracking
 
 ### 9. Config Layer (`config/`)
 
 配置管理中心。
 
 **Key Components:**
-- `loader.py` - 配置加载器，支持优先级：环境变量 CONFIG_PATH → ./config/local.yaml → ./config/default.yaml
+- `loader.py` - 配置加载器
 - `default.yaml` - 默认配置
 
-**Configuration Structure:**
+## LangGraph Integration
+
+### State Definition (配置驱动)
+
+```python
+@dataclass
+class WorkflowState:
+    """工作流状态 - 配置驱动"""
+    input: str = ""                    # 输入消息
+    output: str = ""                   # 输出结果
+    steps: Dict[str, Dict] = field(default_factory=dict)  # 步骤状态
+    current_step: str = ""             # 当前步骤
+    error: Optional[str] = None        # 错误信息
+    completed: bool = False            # 是否完成
+    session_id: Optional[str] = None   # Session ID
+    agent_id: Optional[str] = None     # Agent ID
+    should_retry: bool = False         # 是否重试
+    request: Dict[str, Any] = field(default_factory=dict)  # 原始请求
+```
+
+### Graph Workflow (配置驱动)
+
+工作流通过 YAML 配置定义，而非硬编码：
+
+```yaml
+# config/workflows/default.yaml
+workflow:
+  name: "default"
+  state_type: "WorkflowState"
+  entry_node: "validate"
+  exit_node: "finalize"
+  
+  nodes:
+    - id: "validate"
+      type: "process"
+      handler: "validate_request"
+    
+    - id: "execute"
+      type: "process"
+      handler: "execute_agent"
+    
+    - id: "finalize"
+      type: "exit"
+      handler: "finalize"
+  
+  edges:
+    - from: "validate"
+      to: "execute"
+    - from: "execute"
+      to: "finalize"
+      condition: "completed"
+```
+
+```python
+# 从配置构建图
+from config.workflow_loader import load_workflow
+from agent_dispatcher.workflow_engine import ConfigurableWorkflowBuilder
+
+config = load_workflow("default")
+builder = ConfigurableWorkflowBuilder()
+graph = builder.build(config)
+```
+
+## Layer Integration
+
+### Gateway ↔ Dispatcher Bridge
+
+```python
+# bridge/gateway_agent.py
+class GatewayAgentBridge:
+    """网关-Agent桥接器"""
+    
+    def __init__(self, gateway_config: Optional[GatewayConfig] = None):
+        # Gateway层
+        self.gateway = GatewayServer(gateway_config)
+        
+        # Agent调度层
+        self.registry = AgentRegistry()
+        self.session_manager = SessionManager()
+        self.handlers = AgentHandlers(self.registry, self.session_manager)
+```
+
+### Dispatcher ↔ Runtime Bridge
+
+```python
+# agent_dispatcher/runtime_bridge.py
+class RuntimeBridge:
+    """Dispatcher与Runtime的桥接层"""
+    
+    async def execute(self, request: ExecutionRequest) -> ExecutionResult:
+        """执行Agent请求"""
+        runtime = self.instance_manager.get_or_create(
+            request.agent_id,
+            self._create_config(request)
+        )
+        
+        response = await runtime.run(request.message)
+        
+        return ExecutionResult(
+            content=response.content,
+            success=True,
+            tool_calls=response.tool_calls,
+            tool_results=response.tool_results
+        )
+```
+
+## Configuration
+
+### `config/default.yaml` Structure
+
 ```yaml
 server:
   host: "0.0.0.0"
@@ -494,99 +459,61 @@ log:
   level: "INFO"
 ```
 
-### 10. CLI Layer (`cli/`)
+### Environment Variables
 
-命令行交互工具。
+- `CONFIG_PATH` - Path to custom configuration file (default: `config.yaml`)
 
-**Commands:**
-- `chat` - 交互式对话（默认）
-- `run` - 单次执行
-- `skill` - Skill管理（list/show/test）
-- `session` - 会话管理
-- `config` - 配置管理
-
-**Usage:**
-```bash
-# 启动交互式对话
-python -m cli
-
-# 单次执行
-python -m cli run "你好"
-
-# 列出所有Skills
-python -m cli skill list
-
-# 显示配置
-python -m cli config show
-```
-
-## Build and Test Commands
+## Build and Run Commands
 
 ### Install Dependencies
 
 ```bash
-# 安装依赖
-pip install -r docs/requirements.txt
-
-# 或单独安装LangGraph
-pip install langgraph
+# Install LangGraph
+.\venv\Scripts\pip install langgraph
 ```
 
 ### Start the Server
 
 ```bash
-# Method 1: Direct start with Python
+# Method 1: Using startup script (推荐)
 cd datavague
-python api/server.py
+.\..\venv\Scripts\python api\startup.py
 
-# Method 2: Using uvicorn directly
+# Method 2: Direct start with venv Python
 cd datavague
-uvicorn api.server:app --host 0.0.0.0 --port 8003
+.\..\venv\Scripts\python api\server.py
+
+# Method 3: Using uvicorn directly
+cd datavague
+.\..\venv\Scripts\uvicorn api.server:app --host 0.0.0.0 --port 8003
 ```
-
-**Endpoints:**
-- API文档: http://localhost:8003/docs
-- 健康检查: http://localhost:8003/health
 
 ### Run Tests
 
 ```bash
-# 运行所有单元测试
+# Run Skills module tests
 cd datavague
-
-# Skills模块测试
-python tests/unit/test_skills.py
-
-# Agent调度层测试
-python tests/unit/agent_dispatcher/run_all_tests.py
-
-# Agent运行时层测试
-python tests/unit/agent_runtime/run_all_tests.py
-
-# 网关层测试
-python tests/unit/gateway/run_all_tests.py
+.\..\venv\Scripts\python tests\unit\test_skills.py
 ```
 
 ### CLI Interaction
 
 ```bash
-# 交互式对话
+# Basic CLI (direct model)
 cd datavague
-python -m cli
+.\..\venv\Scripts\python cli\basic.py
 
-# 单次执行
-python -m cli run "张三的手机号是13812345678"
+# Advanced CLI (with Agent and Skills)
+cd datavague
+.\..\venv\Scripts\python cli\advanced.py
+```
 
-# 流式输出
-python -m cli run "你好" --stream
+### Download Model
 
-# Skill管理
-python -m cli skill list
-python -m cli skill show pii-detector
-
-# 会话管理
-python -m cli session list
-python -m cli session show <session_id>
+```bash
+# Download from ModelScope (if not present locally)
+cd datavague
+.\..\venv\Scripts\python download_model.py
 ```
 
 ## Development Guidelines
@@ -596,10 +523,7 @@ python -m cli session show <session_id>
 - **Comments**: Use Chinese (简体中文) for all comments and docstrings
 - **Naming**: Use snake_case for functions/variables, PascalCase for classes
 - **Type Hints**: Use type annotations (Python 3.8+ style)
-- **Architecture**: Follow the layered architecture strictly:
-  ```
-  API → Gateway → Bridge → Agent Dispatcher → Agent Runtime → Skills → Model
-  ```
+- **Architecture**: Follow the layered architecture (API → Gateway → Bridge → Agent Dispatcher → Agent Runtime → Skills → Model)
 
 ### Adding a New Skill
 
@@ -634,27 +558,27 @@ metadata:
 1. Create a tool class inheriting from `BaseTool`:
 
 ```python
-from agent_runtime.tools import BaseTool, ToolDefinition, ToolParameter
+from datavague.agent_runtime.tools import BaseTool, ToolDefinition, ToolParameter, ToolParameterType
 
 class MyTool(BaseTool):
     @property
     def definition(self) -> ToolDefinition:
         return ToolDefinition(
             name="my_tool",
-            description="My tool description",
+            description="My tool",
             parameters=[
-                ToolParameter(name="input", type="string", required=True)
+                ToolParameter(name="input", type=ToolParameterType.STRING, required=True)
             ]
         )
     
-    async def execute(self, arguments: dict) -> str:
+    async def execute(self, arguments: Dict[str, Any]) -> str:
         return f"Result: {arguments.get('input')}"
 ```
 
 2. Register in tool factory:
 
 ```python
-from agent_runtime.tools import get_tool_factory_registry
+from datavague.agent_runtime.tools import get_tool_factory_registry
 
 factory_registry = get_tool_factory_registry()
 factory_registry.register("my_tool", lambda ctx: MyTool())
@@ -665,7 +589,7 @@ factory_registry.register("my_tool", lambda ctx: MyTool())
 1. Register in `AgentRegistry`:
 
 ```python
-from agent_dispatcher import AgentRegistry, AgentInfo
+from datavague.agent_dispatcher import AgentRegistry, AgentInfo
 
 registry = AgentRegistry()
 registry.register(AgentInfo(
@@ -679,7 +603,7 @@ registry.register(AgentInfo(
 2. Set agent factory:
 
 ```python
-from agent_dispatcher import GraphAgentHandlers
+from datavague.agent_dispatcher import GraphAgentHandlers
 
 handlers = GraphAgentHandlers()
 handlers.set_agent_factory(lambda agent_id: MyAgent())
@@ -687,49 +611,21 @@ handlers.set_agent_factory(lambda agent_id: MyAgent())
 
 ## Testing Strategy
 
-### Unit Tests Structure
+### Unit Tests
 
-Tests are organized by layer:
+- `tests/unit/test_skills.py` - Skills模块单元测试
 
-```
-tests/
-├── unit/
-│   ├── test_skills.py           # Skills模块单元测试
-│   ├── test_api.py              # API测试
-│   ├── agent_dispatcher/        # Agent调度层测试
-│   │   ├── run_all_tests.py
-│   │   ├── test_channels.py
-│   │   ├── test_graph_handlers.py
-│   │   ├── test_registry.py
-│   │   ├── test_runtime_bridge.py
-│   │   ├── test_selector.py
-│   │   └── test_session.py
-│   ├── agent_runtime/           # Agent运行时层测试
-│   │   ├── run_all_tests.py
-│   │   ├── test_agent.py
-│   │   ├── test_memory.py
-│   │   ├── test_model.py
-│   │   ├── test_prompt.py
-│   │   ├── test_skills.py
-│   │   └── test_tools.py
-│   └── gateway/                 # 网关层测试
-│       ├── run_all_tests.py
-│       ├── test_gateway_server.py
-│       ├── test_health.py
-│       └── test_hooks.py
-└── integration/                 # 集成测试 (待添加)
-```
+### Integration Tests
+
+- Integration tests to be added in `tests/integration/`
 
 ### Running Tests
 
 ```bash
 cd datavague
 
-# 运行特定测试
-python tests/unit/test_skills.py
-
-# 运行某层的所有测试
-python tests/unit/agent_runtime/run_all_tests.py
+# Run Skills module tests
+.\..\venv\Scripts\python tests\unit\test_skills.py
 ```
 
 ## Domain Knowledge: PII De-identification
@@ -761,9 +657,28 @@ Input Text → PII Detection → PII Masking → Output
            Identification   Masking
 ```
 
-## Environment Variables
+## Migration Notes
 
-- `CONFIG_PATH` - Path to custom configuration file (overrides default)
+### From v1.0 to v2.0
+
+The project has been restructured to use a modular `datavague/` directory:
+
+1. **Old structure**: All files in root directory
+2. **New structure**: Core code in `datavague/` directory
+
+**Migration Script:**
+```bash
+# Run migration script (one-time use)
+python migrate_to_datavague.py
+```
+
+**Import Path Changes:**
+- Old: `from gateway import ...`
+- New: `from datavague.gateway import ...`
+
+**Running Commands:**
+- Old: `.\venv\Scripts\python api_server.py`
+- New: `cd datavague && .\..\venv\Scripts\python api\server.py`
 
 ## Troubleshooting
 
@@ -774,25 +689,17 @@ If you encounter `ModuleNotFoundError`, ensure you're running from the correct d
 ```bash
 # Correct
 cd datavague
-python tests/unit/test_skills.py
+.\..\venv\Scripts\python tests\unit\test_skills.py
 
 # Incorrect (from root)
-python datavague/tests/unit/test_skills.py
-```
-
-### Model Loading Issues
-
-Ensure the model path in `config/default.yaml` is correct:
-```yaml
-model:
-  path: "F:\\学习资料\\qwen3.5\\Qwen3.5-0.8B"
+.\venv\Scripts\python datavague\tests\unit\test_skills.py
 ```
 
 ### Skills Not Loading
 
 Check that skills are in the correct location:
 ```
-skills/
+datavague/skills/
 ├── pii-detector/SKILL.md
 ├── pii-masker/SKILL.md
 └── calculator/SKILL.md
@@ -800,4 +707,4 @@ skills/
 
 ## License
 
-MIT License
+MIT License - See LICENSE file for details.

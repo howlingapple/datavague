@@ -75,8 +75,6 @@ class BridgeClient(BridgeClientABC):
             agent_id = self._get_default_agent_id()
         
         try:
-            print(f"[DEBUG] BridgeClient.chat: message={message[:50]}..., agent_id={agent_id}, session_id={session_id}")
-            
             # 创建 AgentRequest
             request = AgentRequest(
                 message=message,
@@ -90,17 +88,13 @@ class BridgeClient(BridgeClientABC):
             
             def respond(ok: bool, payload: Optional[Dict], error: Optional[Dict]):
                 nonlocal response_data, error_data
-                print(f"[DEBUG] respond callback: ok={ok}, payload_keys={payload.keys() if payload else None}")
                 if ok:
                     response_data = payload or {}
                 else:
                     error_data = error
             
             # 调用 handlers 处理请求
-            print(f"[DEBUG] 调用 handlers.handle_agent()")
             await self.bridge.handlers.handle_agent(request, respond)
-            
-            print(f"[DEBUG] handle_agent 完成: response_data={response_data}")
             
             if error_data:
                 return {

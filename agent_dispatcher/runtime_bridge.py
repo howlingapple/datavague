@@ -202,10 +202,8 @@ class DispatcherRuntimeBridge:
         try:
             # 确定 session_id（优先使用 request.session_id，否则生成新的）
             session_id = request.session_id or request.session_key or f"{request.agent_id}_{id(request)}"
-            print(f"[DEBUG] RuntimeBridge.execute: session_id={session_id}, agent_id={request.agent_id}")
 
             # 1. 获取或创建 Runtime 实例（按 session_id 管理）
-            print(f"[DEBUG] 获取或创建 Runtime 实例...")
             runtime = self.instance_manager.get_or_create(
                 session_id=session_id,
                 agent_id=request.agent_id,
@@ -213,7 +211,6 @@ class DispatcherRuntimeBridge:
             )
 
             # 2. 执行 (调用 Agent Runtime 层)
-            print(f"[DEBUG] 调用 AgentRuntime.run()...")
             response = await runtime.run(
                 message=request.message,
                 mode=PromptMode.FULL,
@@ -355,7 +352,6 @@ async def execute_agent(
 
     供调度层直接调用
     """
-    print(f"[DEBUG] 获取 RuntimeBridge 并执行...")
     bridge = get_runtime_bridge()
     request = ExecutionRequest(
         message=message,
@@ -363,5 +359,4 @@ async def execute_agent(
         session_key=session_key,
     )
     result = await bridge.execute(request)
-    print(f"[DEBUG] RuntimeBridge.execute 完成: success={result.success}")
     return result
